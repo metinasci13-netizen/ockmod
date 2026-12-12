@@ -176,6 +176,11 @@ public final class Renderer {
             vertex(to.add(n0.mul(r1)), dir, 0, 1, red, green, blue);
             vertex(to.add(n1.mul(r1)), dir, 1, 1, red, green, blue);
             vertex(to, dir, 1, 0, red, green, blue);
+            V back = dir.mul(-1);
+            vertex(from, back, 0, 0, red, green, blue);
+            vertex(from.add(n1.mul(r0)), back, 0, 1, red, green, blue);
+            vertex(from.add(n0.mul(r0)), back, 1, 1, red, green, blue);
+            vertex(from, back, 1, 0, red, green, blue);
         }
     }
 
