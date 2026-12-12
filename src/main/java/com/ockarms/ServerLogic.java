@@ -35,7 +35,8 @@ public final class ServerLogic {
 
     private static final class Data {
         boolean deployed, walk;
-        Vec3 zip;
+        Vec3 zip, holdEye, holdLook;
+        int holdViewTick = -100;
         Entity held, strike, thrown;
         boolean heldNoGravity, heldNoAi;
         double holdDistance = 2.5;
@@ -57,6 +58,17 @@ public final class ServerLogic {
         d.walk = walk;
         d.zip = zip != null && zip.distanceTo(p.getEyePosition()) <= 14.1 ? zip : null;
         sync(p, d);
+    }
+
+    static void holdView(ServerPlayer p, Vec3 eye, Vec3 look) {
+        Data d = data(p);
+        if (!HarnessItem.wearing(p) || !d.deployed || !d.walk || d.held == null || eye == null || look == null) return;
+        if (!Double.isFinite(eye.lengthSqr()) || !Double.isFinite(look.lengthSqr()) || look.lengthSqr() < 0.9 || look.lengthSqr() > 1.1) return;
+        Vec3 serverEye = p.getEyePosition();
+        if (eye.distanceTo(serverEye) > 2.0) return;
+        d.holdEye = eye;
+        d.holdLook = look.normalize();
+        d.holdViewTick = p.tickCount;
     }
 
     static void action(ServerPlayer p, int type) {
@@ -119,6 +131,7 @@ public final class ServerLogic {
         if (d.held != null) d.held.setNoGravity(d.heldNoGravity);
         if (d.held instanceof net.minecraft.world.entity.Mob mob) mob.setNoAi(d.heldNoAi);
         d.held = null;
+        d.holdEye = d.holdLook = null;
         d.throwTimer = -1;
     }
 
@@ -169,6 +182,10 @@ public final class ServerLogic {
         Vec3 eye = p.getEyePosition();
         double distance = Math.max(d.holdDistance, 0.8 + e.getBbWidth() * 0.5);
         Vec3 direction = p.getLookAngle().normalize();
+        if (d.walk && d.holdEye != null && p.tickCount - d.holdViewTick <= 5) {
+            eye = d.holdEye;
+            direction = d.holdLook;
+        }
         Vec3 center = eye.add(direction.scale(distance));
         HitResult wall = p.level().clip(new ClipContext(eye, center, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
         if (wall.getType() != HitResult.Type.MISS) center = eye.add(direction.scale(Math.max(0.5, eye.distanceTo(wall.getLocation()) - e.getBbWidth() * 0.5)));
