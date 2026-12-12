@@ -71,4 +71,19 @@ public final class Tentacle {
         facing = facing.lerp(tip.sub(pos[N - 4]).norm(), 0.5).norm();
         open += (wantOpen - open) * 0.24;
     }
+    /** Small endpoint-preserving travelling flex, only during locomotion. */
+    public void flexWalk(V side, double phase, double swing, boolean climbing, Terrain world) {
+        double slack = Math.max(0, 1 - pos[0].dist(tip) / Rig.REACH);
+        for (int i = 1; i < N - 1; i++) {
+            double u = i / (N - 1.0);
+            double envelope = Math.sin(Math.PI * u);
+            double amplitude = slack * envelope * (0.25 + 0.65 * swing);
+            if (climbing) amplitude *= 0.45;
+            V candidate = pos[i].add(side.mul(amplitude * (0.65 + 0.35 * Math.sin(phase - u * 7))))
+                .add(V.UP.mul(amplitude * 0.5 * Math.sin(phase - u * 7)));
+            if (world.ray(pos[i], candidate) == null && world.ray(pos[i-1], candidate) == null
+                    && world.ray(candidate, pos[i+1]) == null) pos[i] = candidate;
+        }
+        facing = facing.lerp(tip.sub(pos[N-4]).norm(), 0.25).norm();
+    }
 }
