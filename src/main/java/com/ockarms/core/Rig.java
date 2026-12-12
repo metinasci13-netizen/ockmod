@@ -76,7 +76,9 @@ public final class Rig {
                 walk(i, f, in, world, chest, root, fwd, right, speed);
                 if (f.planted || f.stepping) {
                     V n = f.stepping ? f.normal.lerp(f.toNormal, (double) f.t / f.dur).norm() : f.normal;
-                    arm.update(root, out, f.at, n, 1, f.stepping ? 1.0 : 0.15, carry, world);
+                    V walkingOut = climbing ? out : right.mul(side).add(V.UP.mul(0.45)).add(fwd.mul(0.15)).norm();
+                    double claw = f.stepping ? 0.25 + 0.75 * Math.sin(Math.PI * f.t / f.dur) : 0.15;
+                    arm.update(root, walkingOut, f.at, n, 1, claw, carry, world);
                     continue;
                 }
             } else {
@@ -164,8 +166,10 @@ public final class Rig {
         if (f.stepping) {
             f.t++;
             double s = (double) f.t / f.dur;
-            double e = s * s * (3 - 2 * s);
-            V lift = f.normal.add(f.toNormal).norm().mul(Math.sin(Math.PI * s) * (0.6 + 0.3 * f.from.dist(f.to)));
+            double e = s * s * s * (10 + s * (-15 + 6 * s));
+            double arc = Math.sin(Math.PI * s);
+            V lift = f.normal.add(f.toNormal).norm().mul(arc * (climbing ? 0.6 + 0.3 * f.from.dist(f.to) : 0.28 + 0.12 * Math.min(4, f.from.dist(f.to))));
+            if (!climbing) lift = lift.add(right.mul(side * 0.45 * arc));
             f.at = f.from.lerp(f.to, e).add(lift);
             if (f.t >= f.dur) {
                 f.stepping = false;
@@ -219,6 +223,21 @@ public final class Rig {
             {chest, chest.sub(fwd.mul(REACH)).add(side.mul(2))},
         };
         Terrain.Hit best = null;
+        if (climbing) {
+            double vertical = i < 2 ? 3.6 : 0.4;
+            for (double dy : new double[]{0, 1, -1, 2}) {
+                for (double lateral : new double[]{1.2, 2.4, 0.5}) {
+                    V target = chest.add(side.mul(lateral)).add(V.UP.mul(vertical + dy)).add(fwd.mul(5));
+                    Terrain.Hit h = world.ray(chest, target);
+                    if (h == null || Math.abs(h.normal().y()) > 0.5 || root.dist(h.pos()) > REACH - 0.5) continue;
+                    boolean occupied = false;
+                    for (int j = 0; j < 4; j++) {
+                        if (j != i && (feet[j].planted || feet[j].stepping) && (feet[j].stepping ? feet[j].to : feet[j].at).dist(h.pos()) < 0.9) occupied = true;
+                    }
+                    if (!occupied) return h;
+                }
+            }
+        }
         double bestScore = Double.MAX_VALUE;
         for (V[] r : rays) {
             Terrain.Hit h = world.ray(r[0], r[1]);
