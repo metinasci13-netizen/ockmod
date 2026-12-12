@@ -42,7 +42,7 @@ public final class Tentacle {
             tip = target;
         } else {
             tip = tip.add(carry.mul(0.85));
-            tipVel = tipVel.mul(0.55).add(target.sub(tip).mul(0.12 + 0.45 * snap));
+            tipVel = tipVel.mul(0.48).add(target.sub(tip).mul(0.10 + 0.40 * snap));
             tip = tip.add(tipVel);
         }
         double reach = root.dist(tip);
@@ -59,11 +59,11 @@ public final class Tentacle {
             double t = i / (N - 1.0);
             // Ortasi gevsek (dalga gecikmesi), uclar sert
             double k = 0.18 + 0.30 * Math.abs(2 * t - 1);
-            vel[i] = vel[i].mul(0.58).add(guide[i].sub(pos[i]).mul(k));
+            vel[i] = vel[i].mul(0.50).add(guide[i].sub(pos[i]).mul(k));
             pos[i] = pos[i].add(vel[i]);
         }
         double seg = length / (N - 1);
-        for (int it = 0; it < 8; it++) {
+        for (int it = 0; it < 12; it++) {
             pos[0] = root;
             pos[N - 1] = tip;
             for (int i = 0; i < N - 1; i++) {
@@ -87,6 +87,6 @@ public final class Tentacle {
         pos[0] = root;
         pos[N - 1] = tip;
         facing = facing.lerp(tip.sub(pos[N - 4]).norm(), 0.5).norm();
-        open += (wantOpen - open) * 0.35;
+        open += (wantOpen - open) * 0.24;
     }
 }
