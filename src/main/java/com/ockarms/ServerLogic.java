@@ -37,7 +37,7 @@ public final class ServerLogic {
         boolean deployed, walk;
         Vec3 zip;
         Entity held, strike, thrown;
-        boolean heldNoGravity;
+        boolean heldNoGravity, heldNoAi;
         double holdDistance = 2.5;
         int strikeSeq, throwSeq, strikeTimer = -1, throwTimer = -1, thrownTimer;
         final Set<Integer> thrownHit = new HashSet<>();
@@ -110,12 +110,14 @@ public final class ServerLogic {
         e.stopRiding();
         d.held = e;
         d.heldNoGravity = e.isNoGravity();
+        if (e instanceof net.minecraft.world.entity.Mob mob) { d.heldNoAi = mob.isNoAi(); mob.setNoAi(true); }
         e.setNoGravity(true);
         sound(p, SoundEvents.PISTON_CONTRACT, 1.2f);
     }
 
     private static void release(Data d) {
         if (d.held != null) d.held.setNoGravity(d.heldNoGravity);
+        if (d.held instanceof net.minecraft.world.entity.Mob mob) mob.setNoAi(d.heldNoAi);
         d.held = null;
         d.throwTimer = -1;
     }
@@ -166,11 +168,13 @@ public final class ServerLogic {
     private static void hold(ServerPlayer p, Data d, Entity e) {
         Vec3 eye = p.getEyePosition();
         double distance = Math.max(d.holdDistance, 0.8 + e.getBbWidth() * 0.5);
-        Vec3 center = eye.add(p.getLookAngle().scale(distance));
+        Vec3 right = Vec3.directionFromRotation(0, p.getYRot()).cross(new Vec3(0, 1, 0)).normalize();
+        Vec3 direction = p.getLookAngle().add(right.scale(0.27)).normalize();
+        Vec3 center = eye.add(direction.scale(distance));
         HitResult wall = p.level().clip(new ClipContext(eye, center, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
-        if (wall.getType() != HitResult.Type.MISS) center = eye.add(p.getLookAngle().scale(Math.max(0.5, eye.distanceTo(wall.getLocation()) - e.getBbWidth() * 0.5)));
+        if (wall.getType() != HitResult.Type.MISS) center = eye.add(direction.scale(Math.max(0.5, eye.distanceTo(wall.getLocation()) - e.getBbWidth() * 0.5)));
         Vec3 want = center.subtract(0, e.getBbHeight() * 0.5, 0);
-        Vec3 next = e.position().lerp(want, 0.35);
+        Vec3 next = e.position().lerp(want, 0.8);
         e.resetFallDistance();
         if (e instanceof FallingBlockEntity b) b.time = 1;
         if (e instanceof ServerPlayer other) {
@@ -178,6 +182,8 @@ public final class ServerLogic {
             other.hurtMarked = true;
         } else {
             e.setPos(next.x, next.y, next.z);
+            e.setNoGravity(true);
+            e.hurtMarked = true;
             e.setDeltaMovement(Vec3.ZERO);
             e.hasImpulse = true;
         }
