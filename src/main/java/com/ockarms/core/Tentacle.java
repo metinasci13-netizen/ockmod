@@ -46,8 +46,8 @@ public final class Tentacle {
             tip = tip.add(tipVel);
         }
         double reach = root.dist(tip);
-        V c1 = root.add(out.mul(0.6 + reach * 0.30));
-        V c2 = tip.add(bend.mul(0.5 + reach * 0.28));
+        V c1 = root.add(out.mul(0.9 + reach * 0.42));
+        V c2 = tip.add(bend.mul(0.7 + reach * 0.36));
         V[] guide = new V[N];
         double length = 0;
         for (int i = 0; i < N; i++) {

@@ -2,7 +2,7 @@ package com.ockarms.core;
 
 /** Dort dokunacin beyni: adim atma, tirmanma, bos durus, kavrama, saldiri. */
 public final class Rig {
-    public static final double REACH = 7.0;
+    public static final double REACH = 11.0;
     public static final int STRIKE_TICKS = 14, THROW_TICKS = 12;
 
     public static final class In {
@@ -53,7 +53,7 @@ public final class Rig {
         V chest = in.pos.add(new V(0, 1.1, 0));
         extend = Math.max(0, Math.min(1, extend + (in.deployed ? 0.06 : -0.08)));
         double ease = extend * extend * (3 - 2 * extend);
-        boolean ground = world.ray(chest, chest.add(new V(0, -4.5, 0))) != null;
+        boolean ground = world.ray(chest, chest.add(new V(0, -8.5, 0))) != null;
         boolean wall = world.ray(chest, chest.add(fwd.mul(1.6))) != null;
         climbing = in.walk && (!ground || wall);
         double speed = in.vel.len();
@@ -127,10 +127,11 @@ public final class Rig {
                 double wy = Math.cos(p * 0.8 + i) * 0.22;
                 double wz = Math.sin(p * 0.6 + 2 * i) * 0.20;
                 if (upper) {
-                    target = root.add(right.mul(side * (1.35 + wx))).add(V.UP.mul(0.75 + wy)).add(fwd.mul(0.9 + wz));
+                    V aim = in.look.norm();
+                    target = root.add(right.mul(side * (2.0 + wx))).add(V.UP.mul(0.35 + wy)).add(aim.mul(2.3 + wz));
                     bend = in.look.mul(-1).add(V.UP.mul(0.4)).norm();
                 } else {
-                    target = root.add(right.mul(side * (1.25 + wx))).add(V.UP.mul(-0.65 + wy)).add(fwd.mul(0.35 + wz));
+                    target = root.add(right.mul(side * (2.1 + wx))).add(V.UP.mul(-0.7 + wy)).add(fwd.mul(0.6 + wz));
                     bend = right.mul(side).add(V.UP).norm();
                 }
                 // Hizlaninca arkaya suzulur
@@ -150,14 +151,14 @@ public final class Rig {
         boolean upper = i < 2;
         V lead = in.vel.mul(5);
         if (lead.len() > 3) lead = lead.norm().mul(3);
-        V ideal = in.pos.add(right.mul(side * 1.9)).add(fwd.mul(upper ? 0.9 : -0.3)).add(lead);
-        ideal = ideal.add(new V(0, climbing ? (upper ? 2.2 : -0.6) : 0, 0));
+        V ideal = in.pos.add(right.mul(side * 3.3)).add(fwd.mul(upper ? 1.8 : -1.0)).add(lead);
+        ideal = ideal.add(new V(0, climbing ? (upper ? 3.0 : -1.2) : 0, 0));
 
         if (f.stepping) {
             f.t++;
             double s = (double) f.t / f.dur;
             double e = s * s * (3 - 2 * s);
-            V lift = f.normal.add(f.toNormal).norm().mul(Math.sin(Math.PI * s) * (0.35 + 0.22 * f.from.dist(f.to)));
+            V lift = f.normal.add(f.toNormal).norm().mul(Math.sin(Math.PI * s) * (0.6 + 0.3 * f.from.dist(f.to)));
             f.at = f.from.lerp(f.to, e).add(lift);
             if (f.t >= f.dur) {
                 f.stepping = false;
@@ -172,7 +173,7 @@ public final class Rig {
             boolean gone = world.ray(f.at.add(f.normal.mul(0.25)), f.at.sub(f.normal.mul(0.25))) == null;
             if (gone || root.dist(f.at) > REACH) f.planted = false;
         }
-        boolean far = !f.planted || f.at.dist(ideal) > 1.7 + speed;
+        boolean far = !f.planted || f.at.dist(ideal) > 2.6 + speed;
         if (!far || otherGroupStepping(i)) return;
         Terrain.Hit hit = find(world, chest, root, ideal, right.mul(side), fwd, i);
         if (hit == null || (f.planted && hit.pos().dist(f.at) < 0.7)) return;

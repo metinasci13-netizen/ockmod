@@ -42,7 +42,7 @@ public final class ClientLogic {
     private static int jumpTimer;
     private static Vec3 zip;
     private static int zipTicks;
-    private static double height = 2.0, rise;
+    private static double height = 3.2, rise;
 
     public static void receive(Net.State s) {
         Visual v = VISUALS.computeIfAbsent(s.player(), k -> new Visual());
@@ -128,7 +128,7 @@ public final class ClientLogic {
             if (doubleJump) {
                 walk = !walk;
                 zip = null;
-                height = 2.0;
+                height = 3.2;
                 rise = 0.3;
                 // Yaratici modda cift bosluk ucusu da acar; dokunaclar acikken iptal et
                 if (p.getAbilities().flying) {
@@ -183,7 +183,7 @@ public final class ClientLogic {
         if (!walk || vis == null || vis.rig.planted() == 0 || p.isInWater()) return;
 
         boolean climbing = vis.rig.climbing;
-        double speed = p.isSprinting() ? 1.1 : 0.7;
+        double speed = p.isSprinting() ? 1.8 : 1.05;
         float f = Math.signum(p.input.forwardImpulse), s = Math.signum(p.input.leftImpulse);
         Vec3 look = p.getLookAngle();
         Vec3 flat = Vec3.directionFromRotation(0, p.getYRot());
@@ -198,15 +198,15 @@ public final class ClientLogic {
             want = new Vec3(want.x, vy, want.z);
         } else {
             // Yerde: alt dokunaclar govdeyi havada tasir
-            height = Math.max(0.3, Math.min(3.5, height + up * 0.2));
+            height = Math.max(0.3, Math.min(6.0, height + up * 0.25));
             Vec3 from = p.position().add(0, 0.5, 0);
-            BlockHitResult h = p.level().clip(new ClipContext(from, from.add(want.x * 3, -7, want.z * 3),
+            BlockHitResult h = p.level().clip(new ClipContext(from, from.add(want.x * 3, -11, want.z * 3),
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
             double vy = h.getType() == HitResult.Type.BLOCK
                     ? (h.getLocation().y + rise - p.getY()) * 0.22 : -0.3;
             rise += (height - rise) * 0.12;
             if (p.horizontalCollision) vy = 0.5;
-            want = new Vec3(want.x, Math.max(-0.5, Math.min(0.5, vy)), want.z);
+            want = new Vec3(want.x, Math.max(-0.8, Math.min(0.8, vy)), want.z);
         }
         p.setDeltaMovement(p.getDeltaMovement().lerp(want, 0.35));
         p.resetFallDistance();

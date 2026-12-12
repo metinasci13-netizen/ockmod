@@ -25,7 +25,7 @@ import org.joml.Matrix4f;
 @Mod.EventBusSubscriber(modid = OckArms.ID, value = Dist.CLIENT)
 public final class Renderer {
     private static final ResourceLocation METAL = new ResourceLocation(OckArms.ID, "textures/entity/metal.png");
-    private static final int SIDES = 12, SUB = 4;
+    private static final int SUB = 4;
     private static final int FULL_BRIGHT = 0xF000F0;
 
     private static VertexConsumer out;
@@ -82,36 +82,30 @@ public final class Renderer {
         }
         s[s.length - 1] = c[n - 1];
 
-        V side = null;
-        V[] lastRing = null, lastNormal = null;
-        for (int i = 0; i < s.length; i++) {
-            V dir = s[Math.min(s.length - 1, i + 1)].sub(s[Math.max(0, i - 1)]).norm();
-            // Cerceveyi egri boyunca tasi: burulma olmaz
-            if (side == null) side = dir.cross(Math.abs(dir.y()) > 0.9 ? new V(1, 0, 0) : V.UP).norm();
-            else side = side.sub(dir.mul(side.dot(dir))).norm();
-            V up = dir.cross(side).norm();
-            double radius = (0.105 - 0.04 * i / s.length) * (i % SUB == 0 ? 0.72 : 1.0);
-            V[] ring = new V[SIDES], normal = new V[SIDES];
-            for (int k = 0; k < SIDES; k++) {
-                double a = Math.PI * 2 * k / SIDES;
-                normal[k] = side.mul(Math.cos(a)).add(up.mul(Math.sin(a)));
-                ring[k] = s[i].add(normal[k].mul(radius));
-            }
-            // Birinci sahista goze yapisik parcalari cizme
-            if (lastRing != null && (eye == null || s[i].dist(eye) > 0.8)) {
-                light = lightAt(mc, s[i]);
-                int shade = i % SUB == 0 ? 120 : 190;
-                for (int k = 0; k < SIDES; k++) {
-                    int j = (k + 1) % SIDES;
-                    float u0 = (float) k / SIDES, u1 = (float) (k + 1) / SIDES;
-                    vertex(lastRing[k], lastNormal[k], u0, 0, shade, shade, shade);
-                    vertex(lastRing[j], lastNormal[j], u1, 0, shade, shade, shade);
-                    vertex(ring[j], normal[j], u1, 1, shade, shade, shade);
-                    vertex(ring[k], normal[k], u0, 1, shade, shade, shade);
+        // Ic kablo + esit aralikli metal bogumlar
+        double travelled = 0, next = 0;
+        for (int i = 1; i < s.length; i++) {
+            V from = s[i - 1], to = s[i];
+            double len = from.dist(to);
+            if (len < 1e-5) continue;
+            boolean hidden = eye != null && to.dist(eye) < 1.1;
+            V dir = to.sub(from).mul(1 / len);
+            light = lightAt(mc, to);
+            if (!hidden) beam(from, to, 0.045, 0.045, 45, 42, 40);
+            while (next <= travelled + len) {
+                V at = from.add(dir.mul(next - travelled));
+                double r = 0.125 - 0.035 * i / s.length;
+                if (eye == null || at.dist(eye) >= 1.1) {
+                    beam(at, at.add(dir.mul(0.13)), r, r * 0.82, 165, 165, 172);
+                    V down = V.UP.mul(-1).sub(dir.mul(-dir.y()));
+                    if (down.len() > 0.05) {
+                        V off = down.norm().mul(r * 0.8);
+                        beam(at.add(off), at.add(off).add(dir.mul(0.12)), 0.035, 0.035, 190, 115, 35);
+                    }
                 }
+                next += 0.19;
             }
-            lastRing = ring;
-            lastNormal = normal;
+            travelled += len;
         }
         claw(mc, t, pt, c[n - 1]);
     }
@@ -123,18 +117,19 @@ public final class Renderer {
         V b = dir.cross(a).norm();
         double open = t.prevOpen + (t.open - t.prevOpen) * pt;
         light = lightAt(mc, tip);
-        beam(tip.sub(dir.mul(0.14)), tip.add(dir.mul(0.08)), 0.12, 0.13, 110, 110, 115);
-        for (int k = 0; k < 3; k++) {
-            double ang = Math.PI * 2 * k / 3 + Math.PI / 2;
+        beam(tip.sub(dir.mul(0.22)), tip.add(dir.mul(0.10)), 0.13, 0.19, 95, 95, 102);
+        for (int k = 0; k < 4; k++) {
+            double ang = Math.PI / 2 * k + Math.PI / 4;
             V r = a.mul(Math.cos(ang)).add(b.mul(Math.sin(ang)));
-            V base = tip.add(r.mul(0.10)).add(dir.mul(0.05));
-            V knuckle = base.add(dir.mul(0.22)).add(r.mul(0.03 + 0.17 * open));
-            V end = knuckle.add(dir.mul(0.20)).add(r.mul(-0.13 + 0.20 * open));
-            beam(base, knuckle, 0.045, 0.038, 165, 165, 170);
-            beam(knuckle, end, 0.038, 0.006, 205, 205, 210);
+            V base = tip.add(r.mul(0.13)).add(dir.mul(0.08));
+            // Kapaliyken sivri bir uc, acikken dort parmak
+            V knuckle = base.add(dir.mul(0.30)).add(r.mul(0.04 + 0.24 * open));
+            V end = knuckle.add(dir.mul(0.34)).add(r.mul(-0.16 + 0.22 * open));
+            beam(base, knuckle, 0.085, 0.075, 125, 125, 132);
+            beam(knuckle, end, 0.075, 0.008, 180, 180, 188);
         }
         light = FULL_BRIGHT;
-        beam(tip.add(dir.mul(0.08)), tip.add(dir.mul(0.13)), 0.05, 0.03, 255, 30, 20);
+        beam(tip.add(dir.mul(0.10)), tip.add(dir.mul(0.18)), 0.07, 0.04, 255, 30, 20);
     }
 
     private static void harness(Minecraft mc, Player p, float pt) {
