@@ -14,7 +14,7 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class Net {
-    public static final int GRAB = 0, THROW = 1, STRIKE = 2;
+    public static final int GRAB = 0, THROW = 1, STRIKE = 2, GRAB_NEAR = 3, GRAB_FAR = 4;
     private static final SimpleChannel CH = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(OckArms.ID, "main"), () -> "1", "1"::equals, "1"::equals);
 
