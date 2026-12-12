@@ -94,6 +94,16 @@ public final class ClientLogic {
         }
     }
 
+    @SubscribeEvent
+    public static void scroll(net.minecraftforge.client.event.InputEvent.MouseScrollingEvent event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.screen != null || !deployed || !HarnessItem.wearing(mc.player)) return;
+        Visual vis = VISUALS.get(mc.player.getId());
+        if (vis == null || vis.held < 0 || event.getScrollDelta() == 0) return;
+        Net.toServer(new Net.Action(event.getScrollDelta() > 0 ? Net.GRAB_NEAR : Net.GRAB_FAR));
+        event.setCanceled(true);
+    }
+
     private static void keys(LocalPlayer p) {
         boolean worn = HarnessItem.wearing(p);
         boolean deployKey = false, zipKey = false;
