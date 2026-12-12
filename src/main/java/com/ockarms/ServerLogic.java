@@ -180,18 +180,11 @@ public final class ServerLogic {
             other.setDeltaMovement(want.subtract(other.position()).scale(0.35));
             other.hurtMarked = true;
         } else {
+            e.teleportTo(next.x, next.y, next.z);
+            ((ServerLevel)p.level()).getChunkSource().broadcast(e, new net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket(e));
             e.setNoGravity(true);
-            if (d.walk) {
-                // Keep a real movement velocity while airborne, rather than resetting it every tick.
-                Vec3 pull = want.subtract(e.position()).scale(0.65);
-                if (pull.length() > 3.0) pull = pull.normalize().scale(3.0);
-                e.setDeltaMovement(pull);
-            } else {
-                e.teleportTo(next.x, next.y, next.z);
-                ((ServerLevel)p.level()).getChunkSource().broadcast(e, new net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket(e));
-                e.setDeltaMovement(Vec3.ZERO);
-            }
             e.hurtMarked = true;
+            e.setDeltaMovement(Vec3.ZERO);
             e.hasImpulse = true;
         }
     }
