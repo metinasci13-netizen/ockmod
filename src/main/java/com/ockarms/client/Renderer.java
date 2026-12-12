@@ -90,15 +90,15 @@ public final class Renderer {
             V from = s[i - 1], to = s[i];
             double len = from.dist(to);
             if (len < 1e-5) continue;
-            boolean hidden = eye != null && to.dist(eye) < 0.65;
+            boolean hidden = eye != null && to.dist(eye) < 1.05;
             V dir = to.sub(from).mul(1 / len);
             light = lightAt(mc, to);
-            if (!hidden) beam(from, to, 0.045, 0.045, 45, 42, 40);
+            if (!hidden) beam(from, to, 0.085, 0.085, 45, 42, 40);
             while (next <= travelled + len) {
                 V at = from.add(dir.mul(next - travelled));
                 double r = 0.155 - 0.045 * i / s.length;
-                if (eye == null || at.dist(eye) >= 0.65) {
-                    beam(at, at.add(dir.mul(0.13)), r, r * 0.82, 125, 132, 145);
+                if (eye == null || at.dist(eye) >= 1.05) {
+                    beam(at, at.add(dir.mul(0.19)), r, r * 0.96, 125, 132, 145);
                     V down = V.UP.mul(-1).sub(dir.mul(-dir.y()));
                     if (down.len() > 0.05) {
                         V off = down.norm().mul(r * 0.8);
@@ -158,7 +158,7 @@ public final class Renderer {
         V axis = to.sub(from);
         if (cameraEye != null) {
             double q = Math.max(0, Math.min(1, cameraEye.sub(from).dot(axis) / Math.max(1e-9, axis.dot(axis))));
-            if (from.add(axis.mul(q)).dist(cameraEye) < 0.65 + Math.max(r0, r1)) return;
+            if (from.add(axis.mul(q)).dist(cameraEye) < 1.05 + Math.max(r0, r1)) return;
         }
         V dir = axis.norm();
         V a = dir.cross(Math.abs(dir.y()) > 0.9 ? new V(1, 0, 0) : V.UP).norm();
