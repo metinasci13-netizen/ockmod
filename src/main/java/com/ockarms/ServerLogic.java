@@ -35,7 +35,8 @@ public final class ServerLogic {
 
     private static final class Data {
         boolean deployed, walk;
-        Vec3 zip, holdEye, holdLook;
+        Vec3 zip, holdEye, holdLook, emptyTarget;
+        boolean emptyGrab;
         int holdViewTick = -100;
         Entity held, strike, thrown;
         boolean heldNoGravity, heldNoAi;
@@ -77,7 +78,7 @@ public final class ServerLogic {
         if (!d.deployed) return;
         if (type == Net.GRAB) {
             if (d.held != null) release(d);
-            else grab(p, d);
+            else { grab(p, d); if (d.held == null && d.strikeTimer < 0) emptyAction(p, d, true); }
         } else if ((type == Net.GRAB_NEAR || type == Net.GRAB_FAR) && d.held != null) {
             d.holdDistance = Math.max(1.5, Math.min(12.0, d.holdDistance + (type == Net.GRAB_NEAR ? -0.5 : 0.5)));
         } else if (type == Net.THROW && d.held != null && d.throwTimer < 0) {
@@ -86,13 +87,22 @@ public final class ServerLogic {
             sound(p, SoundEvents.PISTON_CONTRACT, 0.6f);
         } else if (type == Net.STRIKE && d.strikeTimer < 0) {
             Entity t = aimedEntity(p, STRIKE_RANGE);
-            if (t == null) return;
+            if (t == null) { emptyAction(p, d, false); sync(p, d); return; }
+            d.emptyTarget = null; d.emptyGrab = false;
             d.strike = t;
             d.strikeTimer = 0;
             d.strikeSeq++;
             sound(p, SoundEvents.PISTON_EXTEND, 1.4f);
         }
         sync(p, d);
+    }
+
+    private static void emptyAction(ServerPlayer p, Data d, boolean grab) {
+        Vec3 eye = p.getEyePosition(), end = eye.add(p.getLookAngle().scale(grab ? 5 : 7));
+        HitResult hit = p.level().clip(new ClipContext(eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
+        d.emptyTarget = hit.getType() == HitResult.Type.MISS ? end : hit.getLocation().subtract(p.getLookAngle().scale(0.2));
+        d.emptyGrab = grab; d.strike = null; d.strikeTimer = 0; d.strikeSeq++;
+        sound(p, SoundEvents.PISTON_EXTEND, 1.4f);
     }
 
     private static Entity aimedEntity(ServerPlayer p, double range) {
@@ -171,6 +181,7 @@ public final class ServerLogic {
             if (d.strikeTimer >= 14) {
                 d.strikeTimer = -1;
                 d.strike = null;
+                d.emptyTarget = null; d.emptyGrab = false;
                 changed = true;
             }
         }
@@ -238,7 +249,7 @@ public final class ServerLogic {
     private static void sync(ServerPlayer p, Data d) {
         Net.broadcast(p, new Net.State(p.getId(), d.deployed, d.walk, d.zip,
                 d.held == null ? -1 : d.held.getId(), d.strike == null ? -1 : d.strike.getId(),
-                d.strikeSeq, d.throwSeq));
+                d.strikeSeq, d.throwSeq, d.emptyTarget, d.emptyGrab));
     }
 
     private static void sound(ServerPlayer p, net.minecraft.sounds.SoundEvent s, float pitch) {
