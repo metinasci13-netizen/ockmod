@@ -30,6 +30,7 @@ public final class Tentacle {
      * @param carry  oyuncunun bu tikteki yer degistirmesi
      */
     public void update(V root, V out, V target, V bend, double snap, double wantOpen, V carry, Terrain world) {
+        if (root.dist(target) > Rig.REACH) target = root.add(target.sub(root).norm().mul(Rig.REACH));
         if (!ready || root.dist(pos[0]) > 12) reset(root, target);
         for (int i = 0; i < N; i++) {
             prev[i] = pos[i];
@@ -46,6 +47,10 @@ public final class Tentacle {
             tip = tip.add(carry.mul(0.85));
             tipVel = tipVel.mul(0.48).add(target.sub(tip).mul(0.10 + 0.40 * snap));
             tip = tip.add(tipVel);
+        }
+        if (root.dist(tip) > Rig.REACH) {
+            tip = root.add(tip.sub(root).norm().mul(Rig.REACH));
+            tipVel = V.ZERO;
         }
         V[] solved = FabrikSolver.solve(root, tip, out, bend);
         for (int i = 0; i < N; i++) {
