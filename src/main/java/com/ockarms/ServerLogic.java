@@ -168,8 +168,7 @@ public final class ServerLogic {
     private static void hold(ServerPlayer p, Data d, Entity e) {
         Vec3 eye = p.getEyePosition();
         double distance = Math.max(d.holdDistance, 0.8 + e.getBbWidth() * 0.5);
-        Vec3 right = Vec3.directionFromRotation(0, p.getYRot()).cross(new Vec3(0, 1, 0)).normalize();
-        Vec3 direction = p.getLookAngle().add(right.scale(0.27)).normalize();
+        Vec3 direction = p.getLookAngle().normalize();
         Vec3 center = eye.add(direction.scale(distance));
         HitResult wall = p.level().clip(new ClipContext(eye, center, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
         if (wall.getType() != HitResult.Type.MISS) center = eye.add(direction.scale(Math.max(0.5, eye.distanceTo(wall.getLocation()) - e.getBbWidth() * 0.5)));
@@ -181,7 +180,8 @@ public final class ServerLogic {
             other.setDeltaMovement(want.subtract(other.position()).scale(0.35));
             other.hurtMarked = true;
         } else {
-            e.setPos(next.x, next.y, next.z);
+            e.teleportTo(next.x, next.y, next.z);
+            ((ServerLevel)p.level()).getChunkSource().broadcast(e, new net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket(e));
             e.setNoGravity(true);
             e.hurtMarked = true;
             e.setDeltaMovement(Vec3.ZERO);
