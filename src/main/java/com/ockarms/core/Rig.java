@@ -2,7 +2,7 @@ package com.ockarms.core;
 
 /** Dort dokunacin beyni: adim atma, tirmanma, bos durus, kavrama, saldiri. */
 public final class Rig {
-    public static final double REACH = 12.0;
+    public static final double REACH = 10.0;
     public static final int STRIKE_TICKS = 14, THROW_TICKS = 12;
 
     public static final class In {
@@ -81,7 +81,7 @@ public final class Rig {
                     V walkingOut = climbing ? right.mul(side * 0.9).add(V.UP.mul(upper ? 0.95 : -0.65)).sub(fwd.mul(0.25)).norm() : right.mul(side).add(V.UP.mul(0.45)).add(fwd.mul(0.15)).norm();
                     double claw = f.stepping ? 0.25 + 0.75 * Math.sin(Math.PI * f.t / f.dur) : 0.15;
                     arm.update(root, walkingOut, f.at, n, 1, claw, carry, world);
-                    arm.flexWalk(right.mul(side), age * 0.22 + i * 1.7, f.stepping ? Math.sin(Math.PI * f.t / f.dur) : 0, climbing, world);
+                    arm.flexWalk(right.mul(side), age * 0.15 + i * 1.7, f.stepping ? Math.sin(Math.PI * f.t / f.dur) : 0, climbing, world);
                     continue;
                 }
             } else {
@@ -202,7 +202,7 @@ public final class Rig {
         if (!climbing && !upper) {
             V horizontal = new V(in.vel.x(), 0, in.vel.z());
             double pace = horizontal.len();
-            V advance = pace > 0.035 ? horizontal.norm().mul(Math.min(6.2, 2.0 + pace * 10.0)) : fwd.mul(-1.0);
+            V advance = pace > 0.035 ? horizontal.norm().mul(Math.min(5.2, 2.0 + pace * 8.0)) : fwd.mul(-1.0);
             ideal = in.pos.add(right.mul(side * 2.2)).add(advance);
         }
         ideal = ideal.add(new V(0, climbing ? (upper ? 3.0 : -1.2) : 0, 0));
