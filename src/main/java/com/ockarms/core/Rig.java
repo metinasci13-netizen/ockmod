@@ -2,7 +2,7 @@ package com.ockarms.core;
 
 /** Dort dokunacin beyni: adim atma, tirmanma, bos durus, kavrama, saldiri. */
 public final class Rig {
-    public static final double REACH = 11.0;
+    public static final double REACH = 14.0;
     public static final int STRIKE_TICKS = 14, THROW_TICKS = 12;
 
     public static final class In {
@@ -55,7 +55,8 @@ public final class Rig {
         double ease = extend * extend * (3 - 2 * extend);
         boolean ground = world.ray(chest, chest.add(new V(0, -8.5, 0))) != null;
         boolean wall = world.ray(chest, chest.add(fwd.mul(1.6))) != null;
-        climbing = in.walk && (!ground || wall);
+        boolean ceiling = world.ray(chest, chest.add(V.UP.mul(4.5))) != null;
+        climbing = in.walk && (wall || ceiling || !ground);
         double speed = in.vel.len();
 
         for (int i = 0; i < 4; i++) {
@@ -69,7 +70,7 @@ public final class Rig {
             boolean striking = in.strike != null && in.strikeAge >= 0 && in.strikeAge < STRIKE_TICKS && i == in.strikeArm;
             boolean holding = in.hold != null && upper && (i == 1 || in.holdRadius > 0.55);
             boolean zipping = in.zip != null && upper;
-            boolean walker = in.walk && extend > 0.6 && !striking && !holding && !zipping && (!upper || climbing);
+            boolean walker = in.walk && extend > 0.6 && !striking && !holding && !zipping ;
 
             if (walker) {
                 walk(i, f, in, world, chest, root, fwd, right, speed);
@@ -151,7 +152,7 @@ public final class Rig {
         boolean upper = i < 2;
         V lead = in.vel.mul(5);
         if (lead.len() > 3) lead = lead.norm().mul(3);
-        V ideal = in.pos.add(right.mul(side * 3.3)).add(fwd.mul(upper ? 1.8 : -1.0)).add(lead);
+        V ideal = in.pos.add(right.mul(side * 3.8)).add(fwd.mul(upper ? 1.8 : -1.0)).add(lead);
         ideal = ideal.add(new V(0, climbing ? (upper ? 3.0 : -1.2) : 0, 0));
 
         if (f.stepping) {
@@ -173,7 +174,7 @@ public final class Rig {
             boolean gone = world.ray(f.at.add(f.normal.mul(0.25)), f.at.sub(f.normal.mul(0.25))) == null;
             if (gone || root.dist(f.at) > REACH) f.planted = false;
         }
-        boolean far = !f.planted || f.at.dist(ideal) > 2.6 + speed;
+        boolean far = !f.planted || f.at.dist(ideal) > 2.1 + speed * 0.5;
         if (!far || otherGroupStepping(i)) return;
         Terrain.Hit hit = find(world, chest, root, ideal, right.mul(side), fwd, i);
         if (hit == null || (f.planted && hit.pos().dist(f.at) < 0.7)) return;
@@ -183,7 +184,7 @@ public final class Rig {
         f.toNormal = hit.normal();
         f.at = f.from;
         f.t = 0;
-        f.dur = (int) Math.max(3, Math.round(7 - speed * 5));
+        f.dur = (int) Math.max(4, Math.round(9 - speed * 4));
         f.planted = false;
         f.stepping = true;
     }
