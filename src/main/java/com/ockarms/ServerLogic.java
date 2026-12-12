@@ -55,7 +55,7 @@ public final class ServerLogic {
         d.deployed = deployed;
         if (!deployed) release(d);
         d.walk = walk;
-        d.zip = zip != null && zip.distanceTo(p.position()) < 64 ? zip : null;
+        d.zip = zip != null && zip.distanceTo(p.getEyePosition()) <= 14.1 ? zip : null;
         sync(p, d);
     }
 
