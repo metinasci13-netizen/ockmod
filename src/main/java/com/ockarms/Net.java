@@ -16,7 +16,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 public final class Net {
     public static final int GRAB = 0, THROW = 1, STRIKE = 2, GRAB_NEAR = 3, GRAB_FAR = 4;
     private static final SimpleChannel CH = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(OckArms.ID, "main"), () -> "1", "1"::equals, "1"::equals);
+            new ResourceLocation(OckArms.ID, "main"), () -> "2", "2"::equals, "2"::equals);
 
     /** Istemci -> sunucu: tus eylemi */
     public record Action(int type) {
@@ -35,6 +35,15 @@ public final class Net {
         void handle(Supplier<NetworkEvent.Context> c) {
             ServerPlayer p = c.get().getSender();
             if (p != null) ServerLogic.move(p, deployed, walk, zip);
+        }
+    }
+
+    public record HoldView(Vec3 eye, Vec3 look) {
+        void write(FriendlyByteBuf b) { writeVec(b, eye); writeVec(b, look); }
+        static HoldView read(FriendlyByteBuf b) { return new HoldView(readVec(b), readVec(b)); }
+        void handle(Supplier<NetworkEvent.Context> c) {
+            ServerPlayer p = c.get().getSender();
+            if (p != null) ServerLogic.holdView(p, eye, look);
         }
     }
 
@@ -66,6 +75,8 @@ public final class Net {
                 .encoder(Action::write).decoder(Action::read).consumerMainThread(Action::handle).add();
         CH.messageBuilder(Move.class, 1, NetworkDirection.PLAY_TO_SERVER)
                 .encoder(Move::write).decoder(Move::read).consumerMainThread(Move::handle).add();
+        CH.messageBuilder(HoldView.class, 3, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(HoldView::write).decoder(HoldView::read).consumerMainThread(HoldView::handle).add();
         CH.messageBuilder(State.class, 2, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(State::write).decoder(State::read).consumerMainThread(State::handle).add();
     }
