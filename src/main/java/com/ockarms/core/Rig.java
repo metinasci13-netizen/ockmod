@@ -226,14 +226,14 @@ public final class Rig {
         }
         // Preserve existing flat-ground gait; search nearby footholds only
         // when the original candidate is absent or poorly placed.
-        if (!climbing && i >= 2 && (best == null || best.normal().y < 0.5 || bestScore > 3.0)) {
+        if (!climbing && i >= 2 && (best == null || best.normal().y() < 0.5 || bestScore > 3.0)) {
             Terrain.Hit groundBest = null;
             double groundScore = Double.MAX_VALUE;
             for (double lateral : new double[]{0, 0.75, -0.75, 1.5, -1.5}) {
                 for (double forward : new double[]{0, 0.8, -0.8, 1.6, -1.6}) {
                     V sample = ideal.add(side.mul(lateral)).add(fwd.mul(forward));
                     Terrain.Hit h = world.ray(sample.add(V.UP.mul(2.5)), sample.sub(V.UP.mul(5)));
-                    if (h == null || h.normal().y < 0.5 || root.dist(h.pos()) > REACH - 0.5) continue;
+                    if (h == null || h.normal().y() < 0.5 || root.dist(h.pos()) > REACH - 0.5) continue;
                     double score = h.pos().dist(ideal);
                     for (int j = 0; j < 4; j++) {
                         if (j != i && (feet[j].planted || feet[j].stepping)) {
@@ -244,7 +244,7 @@ public final class Rig {
                     if (score < groundScore) { groundScore = score; groundBest = h; }
                 }
             }
-            if (groundBest != null && (best == null || best.normal().y < 0.5 || groundScore < bestScore)) best = groundBest;
+            if (groundBest != null && (best == null || best.normal().y() < 0.5 || groundScore < bestScore)) best = groundBest;
         }
         return best;
     }
