@@ -16,7 +16,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 public final class Net {
     public static final int GRAB = 0, THROW = 1, STRIKE = 2, GRAB_NEAR = 3, GRAB_FAR = 4;
     private static final SimpleChannel CH = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(OckArms.ID, "main"), () -> "2", "2"::equals, "2"::equals);
+            new ResourceLocation(OckArms.ID, "main"), () -> "3", "3"::equals, "3"::equals);
 
     /** Istemci -> sunucu: tus eylemi */
     public record Action(int type) {
@@ -48,13 +48,13 @@ public final class Net {
     }
 
     /** Sunucu -> istemciler: animasyon durumu */
-    public record State(int player, boolean deployed, boolean walk, Vec3 zip, int held, int strike, int strikeSeq, int throwSeq) {
+    public record State(int player, boolean deployed, boolean walk, Vec3 zip, int held, int strike, int strikeSeq, int throwSeq, Vec3 emptyTarget, boolean emptyGrab) {
         void write(FriendlyByteBuf b) {
             b.writeInt(player); b.writeBoolean(deployed); b.writeBoolean(walk); writeVec(b, zip);
-            b.writeInt(held); b.writeInt(strike); b.writeInt(strikeSeq); b.writeInt(throwSeq);
+            b.writeInt(held); b.writeInt(strike); b.writeInt(strikeSeq); b.writeInt(throwSeq); writeVec(b, emptyTarget); b.writeBoolean(emptyGrab);
         }
         static State read(FriendlyByteBuf b) {
-            return new State(b.readInt(), b.readBoolean(), b.readBoolean(), readVec(b), b.readInt(), b.readInt(), b.readInt(), b.readInt());
+            return new State(b.readInt(), b.readBoolean(), b.readBoolean(), readVec(b), b.readInt(), b.readInt(), b.readInt(), b.readInt(), readVec(b), b.readBoolean());
         }
         void handle(Supplier<NetworkEvent.Context> c) {
             DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> com.ockarms.client.ClientLogic.receive(this));
