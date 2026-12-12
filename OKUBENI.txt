@@ -1,0 +1,32 @@
+OCK ARMS - Minecraft 1.20.1 Forge
+
+DERLEME (bir kere yapilir, internet gerekir)
+1) Java 17 kur: https://adoptium.net  (Temurin 17, Windows x64, .msi; "Set JAVA_HOME" secenegini ac)
+2) Zip'i C:\ockmod gibi kisa, Turkce karakter icermeyen bir yere cikar.
+3) DERLE.bat dosyasina cift tikla. Ilk sefer 10-20 dakika surebilir.
+   (Mac/Linux: ./gradlew build)
+4) build\libs\ockarms-forge-1.20.1-1.0.0.jar dosyasini .minecraft\mods klasorune koy.
+5) ONEMLI: once dunyanin yedegini al.
+
+HATA ALIRSAN
+Penceredeki hata yazisini kopyalayip Claude'a gonder.
+
+OYUNDA
+Kosum: Yaratici modda "Savas" sekmesi, veya /give @s ockarms:harness
+Tarif:   piston  bos     piston
+         demir blogu - netherite kulcesi - demir blogu
+         piston  bos     piston
+Gogus zirhi yuvasina tak.
+
+G  Dokunaclari ac / kapat (once bunu yap)
+Cift Bosluk  Dokunaclar seni havaya kaldirsin / indirsin
+     WASD hareket, Ctrl hizli, Bosluk yuksel, Shift alcal
+     Duvarda/havada baktigin yone gidersin
+B  Basili tut: bir dokunaci baktigin yere yonlendir
+V  Baktigin noktaya (40 blok) tutunup firla
+R  Canliyi veya blogu kavra / birak
+Z  Kavradigini firlat
+X  Baktigin hedefe dokunacla vur
+Tuslar: Secenekler > Kontroller > Ock Kollari
+
+Not: Cok oyunculu sunucuda server.properties icinde allow-flight=true olmali.

@@ -1,0 +1,252 @@
+package com.ockarms.client;
+
+import com.ockarms.HarnessItem;
+import com.ockarms.Net;
+import com.ockarms.OckArms;
+import com.ockarms.core.Rig;
+import com.ockarms.core.Terrain;
+import com.ockarms.core.V;
+import java.util.HashMap;
+import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+@Mod.EventBusSubscriber(modid = OckArms.ID, value = Dist.CLIENT)
+public final class ClientLogic {
+    static final class Visual {
+        final Rig rig = new Rig();
+        boolean deployed, walk, ticked;
+        Vec3 point;
+        Vec3 zip;
+        int held = -1, strike = -1, strikeSeq, throwSeq, strikeAge = -1, throwAge = -1;
+        Vec3 lastHold;
+    }
+
+    static final Map<Integer, Visual> VISUALS = new HashMap<>();
+    private static Level lastLevel;
+    private static boolean deployed, walk, jumpWasDown;
+    private static int jumpTimer;
+    private static Vec3 zip;
+    private static int zipTicks;
+    private static double height = 2.0, rise;
+
+    public static void receive(Net.State s) {
+        Visual v = VISUALS.computeIfAbsent(s.player(), k -> new Visual());
+        LocalPlayer me = Minecraft.getInstance().player;
+        if (me == null || me.getId() != s.player()) {
+            v.deployed = s.deployed();
+            v.walk = s.walk();
+            v.zip = s.zip();
+        }
+        v.held = s.held();
+        v.strike = s.strike();
+        if (s.strikeSeq() != v.strikeSeq) { v.strikeSeq = s.strikeSeq(); v.strikeAge = 0; }
+        if (s.throwSeq() != v.throwSeq) { v.throwSeq = s.throwSeq(); v.throwAge = 0; }
+    }
+
+    static V v(Vec3 a) { return new V(a.x, a.y, a.z); }
+    static Vec3 vec(V a) { return new Vec3(a.x(), a.y(), a.z()); }
+
+    static Terrain terrain(Player p) {
+        return (from, to) -> {
+            BlockHitResult h = p.level().clip(new ClipContext(vec(from), vec(to),
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
+            if (h.getType() != HitResult.Type.BLOCK) return null;
+            var n = h.getDirection().getNormal();
+            return new Terrain.Hit(v(h.getLocation()), new V(n.getX(), n.getY(), n.getZ()));
+        };
+    }
+
+    @SubscribeEvent
+    public static void clientTick(TickEvent.ClientTickEvent e) {
+        if (e.phase != TickEvent.Phase.END) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level != lastLevel) {
+            lastLevel = mc.level;
+            VISUALS.clear();
+            deployed = false;
+            walk = false;
+            zip = null;
+        }
+        if (mc.level == null || mc.player == null || mc.isPaused()) return;
+        keys(mc.player);
+        for (Player p : mc.level.players()) {
+            if (!HarnessItem.wearing(p)) {
+                Visual old = VISUALS.get(p.getId());
+                if (old != null) old.ticked = false;
+                continue;
+            }
+            animate(p, VISUALS.computeIfAbsent(p.getId(), k -> new Visual()));
+        }
+    }
+
+    private static void keys(LocalPlayer p) {
+        boolean worn = HarnessItem.wearing(p);
+        boolean deployKey = false, zipKey = false;
+        while (ClientSetup.WALK.consumeClick()) deployKey = true;
+        while (ClientSetup.ZIP.consumeClick()) zipKey = true;
+        while (ClientSetup.GRAB.consumeClick()) if (worn && deployed) Net.toServer(new Net.Action(Net.GRAB));
+        while (ClientSetup.THROW.consumeClick()) if (worn && deployed) Net.toServer(new Net.Action(Net.THROW));
+        while (ClientSetup.STRIKE.consumeClick()) if (worn && deployed) Net.toServer(new Net.Action(Net.STRIKE));
+
+        // Cift bosluk: 7 tik icinde iki basis
+        boolean jumpDown = Minecraft.getInstance().screen == null && Minecraft.getInstance().options.keyJump.isDown();
+        boolean doubleJump = false;
+        if (jumpTimer > 0) jumpTimer--;
+        if (jumpDown && !jumpWasDown) {
+            if (jumpTimer > 0) { doubleJump = true; jumpTimer = 0; }
+            else jumpTimer = 7;
+        }
+        jumpWasDown = jumpDown;
+
+        boolean oldDeployed = deployed, oldWalk = walk;
+        Vec3 oldZip = zip;
+        if (!worn) {
+            deployed = false;
+        } else if (deployKey) {
+            deployed = !deployed;
+            p.playSound(deployed ? SoundEvents.PISTON_EXTEND : SoundEvents.PISTON_CONTRACT, 0.7f, 1.3f);
+        }
+        if (!deployed) {
+            walk = false;
+            zip = null;
+        } else {
+            if (doubleJump) {
+                walk = !walk;
+                zip = null;
+                height = 2.0;
+                rise = 0.3;
+                // Yaratici modda cift bosluk ucusu da acar; dokunaclar acikken iptal et
+                if (p.getAbilities().flying) {
+                    p.getAbilities().flying = false;
+                    p.onUpdateAbilities();
+                }
+            }
+            if (zipKey) {
+                if (zip != null) zip = null;
+                else {
+                    Vec3 from = p.getEyePosition();
+                    BlockHitResult h = p.level().clip(new ClipContext(from, from.add(p.getLookAngle().scale(40)),
+                            ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
+                    if (h.getType() == HitResult.Type.BLOCK) {
+                        zip = h.getLocation();
+                        zipTicks = 0;
+                    }
+                }
+            }
+        }
+        Visual me = VISUALS.computeIfAbsent(p.getId(), k -> new Visual());
+        me.deployed = deployed;
+        me.walk = walk;
+        me.zip = zip;
+        me.point = deployed && ClientSetup.POINT.isDown()
+                ? p.pick(8, 1f, false).getLocation() : null;
+        boolean changed = deployed != oldDeployed || walk != oldWalk || zip != oldZip;
+        // Arada bir tekrar gonder: kosum yeni takildiysa sunucu da bilsin
+        if (worn && (changed || p.tickCount % 40 == 0)) Net.toServer(new Net.Move(deployed, walk, zip));
+    }
+
+    /** Hareket: oyuncunun hizi istemcide belirlenir. */
+    @SubscribeEvent
+    public static void move(TickEvent.PlayerTickEvent e) {
+        if (e.phase != TickEvent.Phase.START || !(e.player instanceof LocalPlayer p)) return;
+        if (!HarnessItem.wearing(p) || p.isPassenger() || p.getAbilities().flying || p.isSpectator()) return;
+        if (zip != null) {
+            Vec3 to = zip.subtract(p.position().add(0, 1, 0));
+            double dist = to.length();
+            zipTicks++;
+            if (dist < 2.2 || zipTicks > 80 || (zipTicks > 10 && (p.horizontalCollision || p.verticalCollision))) {
+                zip = null;
+                walk = true;
+                Net.toServer(new Net.Move(true, true, null));
+            } else if (zipTicks > 3) {   // once dokunaclar tutunsun
+                Vec3 want = to.normalize().scale(Math.min(1.9, 0.35 + zipTicks * 0.09));
+                p.setDeltaMovement(p.getDeltaMovement().lerp(want, 0.4));
+            }
+            return;
+        }
+        Visual vis = VISUALS.get(p.getId());
+        if (!walk || vis == null || vis.rig.planted() == 0 || p.isInWater()) return;
+
+        boolean climbing = vis.rig.climbing;
+        double speed = p.isSprinting() ? 1.1 : 0.7;
+        float f = Math.signum(p.input.forwardImpulse), s = Math.signum(p.input.leftImpulse);
+        Vec3 look = p.getLookAngle();
+        Vec3 flat = Vec3.directionFromRotation(0, p.getYRot());
+        Vec3 left = new Vec3(flat.z, 0, -flat.x);
+        Vec3 want = (climbing ? look : flat).scale(f).add(left.scale(s));
+        if (want.lengthSqr() > 1) want = want.normalize();
+        want = want.scale(speed);
+        double up = p.input.jumping ? 1 : p.input.shiftKeyDown ? -1 : 0;
+        if (climbing) {
+            double vy = want.y + up * 0.55;
+            if (p.horizontalCollision && f > 0) vy = 0.55;
+            want = new Vec3(want.x, vy, want.z);
+        } else {
+            // Yerde: alt dokunaclar govdeyi havada tasir
+            height = Math.max(0.3, Math.min(3.5, height + up * 0.2));
+            Vec3 from = p.position().add(0, 0.5, 0);
+            BlockHitResult h = p.level().clip(new ClipContext(from, from.add(want.x * 3, -7, want.z * 3),
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
+            double vy = h.getType() == HitResult.Type.BLOCK
+                    ? (h.getLocation().y + rise - p.getY()) * 0.22 : -0.3;
+            rise += (height - rise) * 0.12;
+            if (p.horizontalCollision) vy = 0.5;
+            want = new Vec3(want.x, Math.max(-0.5, Math.min(0.5, vy)), want.z);
+        }
+        p.setDeltaMovement(p.getDeltaMovement().lerp(want, 0.35));
+        p.resetFallDistance();
+    }
+
+    private static void animate(Player p, Visual vis) {
+        Rig.In in = new Rig.In();
+        in.pos = v(p.position());
+        in.vel = v(p.position().subtract(p.xo, p.yo, p.zo));
+        in.forward = v(Vec3.directionFromRotation(0, p.yBodyRot));
+        in.look = v(p.getLookAngle());
+        in.walk = vis.walk;
+        in.deployed = vis.deployed;
+        in.point = vis.point == null ? null : v(vis.point);
+        in.zip = vis.zip == null ? null : v(vis.zip);
+        Entity held = vis.held < 0 ? null : p.level().getEntity(vis.held);
+        if (held != null) {
+            vis.lastHold = held.position().add(0, held.getBbHeight() * 0.5, 0);
+            in.holdRadius = held.getBbWidth() * 0.5;
+        }
+        if (held != null || (vis.throwAge >= 0 && vis.throwAge < 5 && vis.lastHold != null)) in.hold = v(vis.lastHold);
+        Entity target = vis.strike < 0 ? null : p.level().getEntity(vis.strike);
+        if (target != null) in.strike = v(target.position().add(0, target.getBbHeight() * 0.6, 0));
+        in.strikeAge = vis.strikeAge;
+        in.strikeArm = vis.strikeSeq % 2;
+        in.throwAge = vis.throwAge;
+
+        vis.rig.tick(in, terrain(p));
+        vis.ticked = true;
+        if (vis.strikeAge >= 0 && ++vis.strikeAge >= Rig.STRIKE_TICKS) vis.strikeAge = -1;
+        if (vis.throwAge >= 0 && ++vis.throwAge >= Rig.THROW_TICKS) vis.throwAge = -1;
+
+        for (int i = 0; i < vis.rig.impacts; i++) {
+            V at = vis.rig.impactAt[i];
+            p.level().playLocalSound(at.x(), at.y(), at.z(), SoundEvents.ANVIL_LAND, SoundSource.PLAYERS,
+                    0.12f, 1.6f + p.getRandom().nextFloat() * 0.3f, false);
+            for (int k = 0; k < 5; k++) {
+                p.level().addParticle(ParticleTypes.CRIT, at.x(), at.y() + 0.1, at.z(),
+                        p.getRandom().nextGaussian() * 0.1, 0.1, p.getRandom().nextGaussian() * 0.1);
+            }
+        }
+    }
+}

@@ -1,0 +1,1 @@
+{"type":"minecraft:crafting_shaped","pattern":["P P","INI","P P"],"key":{"P":{"item":"minecraft:piston"},"I":{"item":"minecraft:iron_block"},"N":{"item":"minecraft:netherite_ingot"}},"result":{"item":"ockarms:harness"}}

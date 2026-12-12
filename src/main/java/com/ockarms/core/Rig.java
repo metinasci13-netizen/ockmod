@@ -1,0 +1,222 @@
+package com.ockarms.core;
+
+/** Dort dokunacin beyni: adim atma, tirmanma, bos durus, kavrama, saldiri. */
+public final class Rig {
+    public static final double REACH = 7.0;
+    public static final int STRIKE_TICKS = 14, THROW_TICKS = 12;
+
+    public static final class In {
+        public V pos = V.ZERO, vel = V.ZERO, forward = new V(0, 0, 1), look = new V(0, 0, 1);
+        public boolean walk, deployed;
+        /** B tusu: ust sag dokunacin elle yonlendirildigi nokta */
+        public V point;
+        public V zip, hold, strike;
+        public double holdRadius = 0.5;
+        public int strikeAge = -1, strikeArm = 0, throwAge = -1;
+    }
+
+    private static final class Foot {
+        boolean planted, stepping;
+        V at = V.ZERO, from = V.ZERO, to = V.ZERO, normal = V.UP, toNormal = V.UP;
+        int t, dur;
+    }
+
+    public final Tentacle[] arms = {new Tentacle(), new Tentacle(), new Tentacle(), new Tentacle()};
+    private final Foot[] feet = {new Foot(), new Foot(), new Foot(), new Foot()};
+    private V last;
+    private int age;
+    /** Bu tikte yere/duvara oturan dokunac sayisi (ses ve parcacik icin). */
+    public int impacts;
+    public final V[] impactAt = new V[4];
+    public boolean climbing;
+    /** 0 = sirtta katli, 1 = tam acik */
+    public double extend;
+
+    public int planted() {
+        int n = 0;
+        for (Foot f : feet) if (f.planted || f.stepping) n++;
+        return n;
+    }
+
+    public static V root(V pos, V forward, int i) {
+        V right = forward.cross(V.UP).norm();
+        double side = (i % 2 == 0) ? -1 : 1;
+        return pos.add(new V(0, i < 2 ? 1.28 : 0.98, 0)).sub(forward.mul(0.28)).add(right.mul(0.17 * side));
+    }
+
+    public void tick(In in, Terrain world) {
+        age++;
+        impacts = 0;
+        V carry = last == null || in.pos.dist(last) > 8 ? V.ZERO : in.pos.sub(last);
+        last = in.pos;
+        V fwd = in.forward.norm(), right = fwd.cross(V.UP).norm();
+        V chest = in.pos.add(new V(0, 1.1, 0));
+        extend = Math.max(0, Math.min(1, extend + (in.deployed ? 0.06 : -0.08)));
+        double ease = extend * extend * (3 - 2 * extend);
+        boolean ground = world.ray(chest, chest.add(new V(0, -4.5, 0))) != null;
+        boolean wall = world.ray(chest, chest.add(fwd.mul(1.6))) != null;
+        climbing = in.walk && (!ground || wall);
+        double speed = in.vel.len();
+
+        for (int i = 0; i < 4; i++) {
+            Tentacle arm = arms[i];
+            Foot f = feet[i];
+            double side = (i % 2 == 0) ? -1 : 1;
+            boolean upper = i < 2;
+            V root = root(in.pos, fwd, i);
+            V out = right.mul(side * 0.8).add(V.UP.mul(upper ? 0.7 : -0.15)).sub(fwd.mul(0.6)).norm();
+
+            boolean striking = in.strike != null && in.strikeAge >= 0 && in.strikeAge < STRIKE_TICKS && i == in.strikeArm;
+            boolean holding = in.hold != null && upper && (i == 1 || in.holdRadius > 0.55);
+            boolean zipping = in.zip != null && upper;
+            boolean walker = in.walk && extend > 0.6 && !striking && !holding && !zipping && (!upper || climbing);
+
+            if (walker) {
+                walk(i, f, in, world, chest, root, fwd, right, speed);
+                if (f.planted || f.stepping) {
+                    V n = f.stepping ? f.normal.lerp(f.toNormal, (double) f.t / f.dur).norm() : f.normal;
+                    arm.update(root, out, f.at, n, 1, f.stepping ? 1.0 : 0.15, carry, world);
+                    continue;
+                }
+            } else {
+                f.planted = f.stepping = false;
+            }
+
+            V target, bend = V.UP;
+            double snap = 0.25, open;
+            if (striking) {
+                int a = in.strikeAge;
+                V dir = in.strike.sub(root).norm();
+                if (a < 4) {            // geri cekil
+                    target = root.sub(dir.mul(1.2)).add(right.mul(side * 1.4)).add(V.UP.mul(0.8));
+                    snap = 0.5; open = 1;
+                } else if (a < 8) {     // ileri firla
+                    target = in.strike;
+                    snap = 0.95; open = a < 6 ? 1 : 0;
+                } else {                // toparlan
+                    target = root.add(dir.mul(2.0)).add(out.mul(1.0));
+                    open = 0.3;
+                }
+                bend = dir.mul(-1);
+            } else if (holding) {
+                V toward = in.hold.sub(chest).norm();
+                V flank = in.holdRadius > 0.55 ? right.mul(side * in.holdRadius) : V.ZERO;
+                target = in.hold.add(flank).sub(toward.mul(in.holdRadius * 0.4));
+                bend = in.holdRadius > 0.55 ? right.mul(side) : toward.mul(-1);
+                snap = 0.8; open = 0.25;
+                if (in.throwAge >= 0 && in.throwAge < 5) {
+                    target = root.sub(in.look.mul(1.8)).add(V.UP.mul(1.4)).add(right.mul(side));
+                    snap = 0.55;
+                }
+            } else if (in.throwAge >= 5 && in.throwAge < THROW_TICKS && upper) {
+                target = root.add(in.look.mul(5)).add(right.mul(side * 0.5));
+                bend = in.look.mul(-1);
+                snap = 0.85; open = 1;
+            } else if (in.point != null && i == 1) {
+                target = in.point;
+                bend = chest.sub(in.point).norm();
+                snap = 0.5; open = 0.8;
+            } else if (zipping) {
+                target = in.zip.add(right.mul(side * 0.45));
+                bend = chest.sub(in.zip).norm();
+                snap = 0.9; open = in.zip.dist(root) > 2 ? 1 : 0.1;
+            } else {
+                // Bos durus: yilan gibi salinim, ust kollar omuzdan ileri bakar
+                double p = age * 0.07 + i * 1.9;
+                double wx = Math.sin(p) * 0.28 + Math.sin(p * 2.3 + i) * 0.10;
+                double wy = Math.cos(p * 0.8 + i) * 0.22;
+                double wz = Math.sin(p * 0.6 + 2 * i) * 0.20;
+                if (upper) {
+                    target = root.add(right.mul(side * (1.35 + wx))).add(V.UP.mul(0.75 + wy)).add(fwd.mul(0.9 + wz));
+                    bend = in.look.mul(-1).add(V.UP.mul(0.4)).norm();
+                } else {
+                    target = root.add(right.mul(side * (1.25 + wx))).add(V.UP.mul(-0.65 + wy)).add(fwd.mul(0.35 + wz));
+                    bend = right.mul(side).add(V.UP).norm();
+                }
+                // Hizlaninca arkaya suzulur
+                target = target.sub(in.vel.mul(1.2));
+                open = Math.sin(age * 0.11 + i * 2.6) > 0.93 ? 1.0 : 0.3;
+            }
+            if (ease < 1) {
+                target = root.add(out.mul(0.2)).lerp(target, ease);
+                open *= ease;
+            }
+            arm.update(root, out, target, bend, snap, open, carry, world);
+        }
+    }
+
+    private void walk(int i, Foot f, In in, Terrain world, V chest, V root, V fwd, V right, double speed) {
+        double side = (i % 2 == 0) ? -1 : 1;
+        boolean upper = i < 2;
+        V lead = in.vel.mul(5);
+        if (lead.len() > 3) lead = lead.norm().mul(3);
+        V ideal = in.pos.add(right.mul(side * 1.9)).add(fwd.mul(upper ? 0.9 : -0.3)).add(lead);
+        ideal = ideal.add(new V(0, climbing ? (upper ? 2.2 : -0.6) : 0, 0));
+
+        if (f.stepping) {
+            f.t++;
+            double s = (double) f.t / f.dur;
+            double e = s * s * (3 - 2 * s);
+            V lift = f.normal.add(f.toNormal).norm().mul(Math.sin(Math.PI * s) * (0.35 + 0.22 * f.from.dist(f.to)));
+            f.at = f.from.lerp(f.to, e).add(lift);
+            if (f.t >= f.dur) {
+                f.stepping = false;
+                f.planted = true;
+                f.at = f.to;
+                f.normal = f.toNormal;
+                impactAt[impacts++] = f.at;
+            }
+            return;
+        }
+        if (f.planted) {
+            boolean gone = world.ray(f.at.add(f.normal.mul(0.25)), f.at.sub(f.normal.mul(0.25))) == null;
+            if (gone || root.dist(f.at) > REACH) f.planted = false;
+        }
+        boolean far = !f.planted || f.at.dist(ideal) > 1.7 + speed;
+        if (!far || otherGroupStepping(i)) return;
+        Terrain.Hit hit = find(world, chest, root, ideal, right.mul(side), fwd, i);
+        if (hit == null || (f.planted && hit.pos().dist(f.at) < 0.7)) return;
+        f.from = f.planted ? f.at : arms[i].tip;
+        if (!f.planted) f.normal = hit.normal();
+        f.to = hit.pos();
+        f.toNormal = hit.normal();
+        f.at = f.from;
+        f.t = 0;
+        f.dur = (int) Math.max(3, Math.round(7 - speed * 5));
+        f.planted = false;
+        f.stepping = true;
+    }
+
+    /** Capraz yuruyus: {0,3} adim atarken {1,2} yerde kalir. */
+    private boolean otherGroupStepping(int i) {
+        int group = (i == 0 || i == 3) ? 0 : 1;
+        for (int j = 0; j < 4; j++) {
+            if (feet[j].stepping && ((j == 0 || j == 3) ? 0 : 1) != group) return true;
+        }
+        return false;
+    }
+
+    private Terrain.Hit find(Terrain world, V chest, V root, V ideal, V side, V fwd, int i) {
+        V[][] rays = {
+            {chest, ideal.add(ideal.sub(chest).mul(0.4))},
+            {ideal.add(V.UP.mul(1.6)), ideal.sub(V.UP.mul(4))},
+            {chest, chest.add(side.mul(REACH)).add(ideal.sub(chest).mul(0.5))},
+            {chest, chest.add(fwd.mul(REACH)).add(side.mul(2)).add(V.UP.mul(i < 2 ? 2.5 : -1))},
+            {chest, chest.add(side.mul(2)).sub(V.UP.mul(REACH))},
+            {chest, chest.add(side.mul(2)).add(V.UP.mul(REACH))},
+            {chest, chest.sub(fwd.mul(REACH)).add(side.mul(2))},
+        };
+        Terrain.Hit best = null;
+        double bestScore = Double.MAX_VALUE;
+        for (V[] r : rays) {
+            Terrain.Hit h = world.ray(r[0], r[1]);
+            if (h == null || root.dist(h.pos()) > REACH - 0.5) continue;
+            double score = h.pos().dist(ideal);
+            for (int j = 0; j < 4; j++) {
+                if (j != i && (feet[j].planted || feet[j].stepping) && feet[j].at.dist(h.pos()) < 1.0) score += 3;
+            }
+            if (score < bestScore) { bestScore = score; best = h; }
+        }
+        return best;
+    }
+}
