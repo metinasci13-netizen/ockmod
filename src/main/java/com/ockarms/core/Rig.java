@@ -76,7 +76,7 @@ public final class Rig {
                 walk(i, f, in, world, chest, root, fwd, right, speed);
                 if (f.planted || f.stepping) {
                     V n = f.stepping ? f.normal.lerp(f.toNormal, (double) f.t / f.dur).norm() : f.normal;
-                    V walkingOut = climbing ? out : right.mul(side).add(V.UP.mul(0.45)).add(fwd.mul(0.15)).norm();
+                    V walkingOut = climbing ? right.mul(side * 0.9).add(V.UP.mul(upper ? 0.95 : -0.65)).sub(fwd.mul(0.25)).norm() : right.mul(side).add(V.UP.mul(0.45)).add(fwd.mul(0.15)).norm();
                     double claw = f.stepping ? 0.25 + 0.75 * Math.sin(Math.PI * f.t / f.dur) : 0.15;
                     arm.update(root, walkingOut, f.at, n, 1, claw, carry, world);
                     arm.flexWalk(right.mul(side), age * 0.22 + i * 1.7, f.stepping ? Math.sin(Math.PI * f.t / f.dur) : 0, climbing, world);
@@ -148,6 +148,32 @@ public final class Rig {
             }
             arm.update(root, out, target, bend, snap, open, carry, world);
         }
+        if (in.walk && extend > 0.6 && in.hold == null && in.zip == null && in.strike == null) separateArms(world, right);
+    }
+
+    private void separateArms(Terrain world, V right) {
+        for (int pass = 0; pass < 2; pass++) {
+            for (int a = 0; a < 4; a++) {
+                if (!feet[a].planted && !feet[a].stepping) continue;
+                V[] p = arms[a].pos;
+                for (int b = 0; b < 4; b++) {
+                    if (a == b) continue;
+                    V[] q = arms[b].pos;
+                    for (int i = 2; i < Tentacle.N - 1; i++) {
+                        for (int j = 1; j < Tentacle.N; j++) {
+                            V edge = q[j].sub(q[j-1]);
+                            double t = Math.max(0, Math.min(1, p[i].sub(q[j-1]).dot(edge) / Math.max(1e-8, edge.dot(edge))));
+                            V delta = p[i].sub(q[j-1].add(edge.mul(t)));
+                            double d = delta.len();
+                            if (d >= 0.32) continue;
+                            V away = d > 0.001 ? delta.mul(1/d) : right.mul(a % 2 == 0 ? -1 : 1).add(V.UP.mul(a < 2 ? 1 : -1)).norm();
+                            V candidate = p[i].add(away.mul(Math.min(0.10, (0.32-d)*0.5)));
+                            if (world.ray(p[i], candidate) == null && world.ray(p[i-1], candidate) == null && world.ray(candidate, p[i+1]) == null) p[i] = candidate;
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private void walk(int i, Foot f, In in, Terrain world, V chest, V root, V fwd, V right, double speed) {
@@ -188,7 +214,7 @@ public final class Rig {
         boolean groundLeg = !climbing && !upper;
         boolean crossed = groundLeg && f.planted && f.at.sub(chest).dot(right.mul(side)) < 0.25;
         V horizontalError = new V(f.at.x() - ideal.x(), 0, f.at.z() - ideal.z());
-        boolean far = !f.planted || crossed || (groundLeg ? horizontalError.len() > 2.8 + speed * 0.7 : f.at.dist(ideal) > 2.1 + speed * 0.5);
+        boolean far = !f.planted || crossed || (groundLeg ? horizontalError.len() > 2.8 + speed * 0.7 : (climbing && upper ? Math.abs(f.at.y() - ideal.y()) > 1.25 || root.dist(f.at) > 8 : f.at.dist(ideal) > 2.1 + speed * 0.5));
         if (!far || (f.planted && otherGroupStepping(i))) return;
         if (groundLeg && f.planted && !feet[i == 2 ? 3 : 2].planted) return;
         Terrain.Hit hit = find(world, chest, root, ideal, right.mul(side), fwd, i);
@@ -225,7 +251,7 @@ public final class Rig {
         };
         Terrain.Hit best = null;
         if (climbing) {
-            double vertical = i < 2 ? 4.5 : 0.6;
+            double vertical = i < 2 ? 3.8 : -0.5;
             for (double dy : new double[]{0, 1, -1, 2}) {
                 for (double lateral : new double[]{1.2, 2.4, 0.5}) {
                     V start = chest.add(side.mul(lateral)).add(V.UP.mul(vertical + dy));
@@ -236,7 +262,7 @@ public final class Rig {
                     for (int j = 0; j < 4; j++) {
                         if (j != i && (feet[j].planted || feet[j].stepping) && (feet[j].stepping ? feet[j].to : feet[j].at).dist(h.pos()) < 0.9) occupied = true;
                     }
-                    if (!occupied && h.pos().sub(chest).dot(side) > 0.25) return h;
+                    if (!occupied && h.pos().sub(chest).dot(side) > 0.25 && (!feet[i].planted || h.pos().dist(feet[i].at) > 0.7)) return h;
                 }
             }
         }
