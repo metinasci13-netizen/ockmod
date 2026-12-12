@@ -53,7 +53,7 @@ public final class Rig {
         V chest = in.pos.add(new V(0, 1.1, 0));
         extend = Math.max(0, Math.min(1, extend + (in.deployed ? 0.06 : -0.08)));
         double ease = extend * extend * (3 - 2 * extend);
-        boolean ground = world.ray(chest, chest.add(new V(0, -8.5, 0))) != null;
+        boolean ground = world.ray(chest, chest.add(new V(0, -14, 0))) != null;
         boolean wall = world.ray(chest, chest.add(fwd.mul(1.6))) != null;
         boolean ceiling = world.ray(chest, chest.add(V.UP.mul(4.5))) != null;
         climbing = in.walk && (wall || ceiling || !ground);
@@ -70,7 +70,7 @@ public final class Rig {
             boolean striking = in.strike != null && in.strikeAge >= 0 && in.strikeAge < STRIKE_TICKS && i == in.strikeArm;
             boolean holding = in.hold != null && upper && (i == 1 || in.holdRadius > 0.55);
             boolean zipping = in.zip != null && upper;
-            boolean walker = in.walk && extend > 0.6 && !striking && !holding && !zipping ;
+            boolean walker = in.walk && (!upper || climbing) && extend > 0.6 && !striking && !holding && !zipping ;
 
             if (walker) {
                 walk(i, f, in, world, chest, root, fwd, right, speed);
@@ -101,9 +101,9 @@ public final class Rig {
                 bend = dir.mul(-1);
             } else if (holding) {
                 V toward = in.hold.sub(chest).norm();
-                V flank = in.holdRadius > 0.55 ? right.mul(side * in.holdRadius) : V.ZERO;
+                V flank = right.mul(side * Math.max(0.18, in.holdRadius * 0.8));
                 target = in.hold.add(flank).sub(toward.mul(in.holdRadius * 0.4));
-                bend = in.holdRadius > 0.55 ? right.mul(side) : toward.mul(-1);
+                bend = right.mul(side).add(V.UP.mul(0.3)).norm();
                 snap = 0.8; open = 0.25;
                 if (in.throwAge >= 0 && in.throwAge < 5) {
                     target = root.sub(in.look.mul(1.8)).add(V.UP.mul(1.4)).add(right.mul(side));
@@ -152,7 +152,7 @@ public final class Rig {
         boolean upper = i < 2;
         V lead = in.vel.mul(5);
         if (lead.len() > 3) lead = lead.norm().mul(3);
-        V ideal = in.pos.add(right.mul(side * 3.8)).add(fwd.mul(upper ? 1.8 : -1.0)).add(lead);
+        V ideal = in.pos.add(right.mul(side * (upper ? 3.8 : 2.0))).add(fwd.mul(upper ? 1.8 : -1.0)).add(lead);
         ideal = ideal.add(new V(0, climbing ? (upper ? 3.0 : -1.2) : 0, 0));
 
         if (f.stepping) {
