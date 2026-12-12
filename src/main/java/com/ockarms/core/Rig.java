@@ -12,6 +12,7 @@ public final class Rig {
         /** B tusu: ust sag dokunacin elle yonlendirildigi nokta */
         public V point;
         public V zip, hold, strike;
+        public boolean emptyGrab;
         public double holdRadius = 0.5;
         public int strikeAge = -1, strikeArm = 0, throwAge = -1;
     }
@@ -82,7 +83,7 @@ public final class Rig {
                     V walkingOut = climbing ? right.mul(side * 0.9).add(V.UP.mul(upper ? 0.95 : -0.65)).sub(fwd.mul(0.25)).norm() : right.mul(side).add(V.UP.mul(0.45)).add(fwd.mul(0.15)).norm();
                     double claw = f.stepping ? 0.25 + 0.75 * Math.sin(Math.PI * f.t / f.dur) : 0.15;
                     arm.update(root, walkingOut, f.at, n, 1, claw, carry, world);
-                    arm.flexWalk(right.mul(side), age * 0.15 + i * 1.7, f.stepping ? Math.sin(Math.PI * f.t / f.dur) : 0, climbing, world);
+                    arm.flexWalk(right.mul(side), (climbing && speed < 0.045 && !f.stepping ? 0 : age * 0.15) + i * 1.7, f.stepping ? Math.sin(Math.PI * f.t / f.dur) : 0, climbing, world);
                     continue;
                 }
             } else {
@@ -99,7 +100,7 @@ public final class Rig {
                     snap = 0.5; open = 1;
                 } else if (a < 8) {     // ileri firla
                     target = in.strike;
-                    snap = 0.95; open = a < 6 ? 1 : 0;
+                    snap = 0.95; open = in.emptyGrab ? (a < 6 ? 1 : 0.1) : (a < 6 ? 1 : 0);
                 } else {                // toparlan
                     target = root.add(dir.mul(2.0)).add(out.mul(1.0));
                     open = 0.3;
@@ -233,6 +234,7 @@ public final class Rig {
         if (f.planted) {
             boolean gone = world.ray(f.at.add(f.normal.mul(0.25)), f.at.sub(f.normal.mul(0.25))) == null;
             if (gone || root.dist(f.at) > REACH) f.planted = false;
+            else if (climbing && speed < 0.045) return;
         }
         boolean groundLeg = !climbing && !upper;
         boolean crossed = groundLeg && f.planted && f.at.sub(chest).dot(right.mul(side)) < 0.25;
