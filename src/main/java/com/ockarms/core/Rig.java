@@ -8,6 +8,7 @@ public final class Rig {
     public static final class In {
         public V pos = V.ZERO, vel = V.ZERO, forward = new V(0, 0, 1), look = new V(0, 0, 1);
         public boolean walk, deployed;
+        public V viewEye;
         /** B tusu: ust sag dokunacin elle yonlendirildigi nokta */
         public V point;
         public V zip, hold, strike;
@@ -135,13 +136,18 @@ public final class Rig {
                 if (upper) {
                     V aim = in.look.norm();
                     target = root.add(right.mul(side * (2.0 + wx))).add(V.UP.mul((in.walk && !climbing ? 1.8 : 0.35) + wy)).add(aim.mul((in.walk && !climbing ? 1.2 : 2.3) + wz));
+                    if (in.viewEye != null) {
+                        V cameraRight = aim.cross(V.UP).norm();
+                        V cameraUp = cameraRight.cross(aim).norm();
+                        target = in.viewEye.add(aim.mul(3.0 + wz * 0.3)).add(cameraRight.mul(side * (1.65 + wx * 0.25))).add(cameraUp.mul(0.95 + wy * 0.25));
+                    }
                     bend = in.look.mul(-1).add(V.UP.mul(0.4)).norm();
                 } else {
                     target = root.add(right.mul(side * (2.1 + wx))).add(V.UP.mul(-0.7 + wy)).add(fwd.mul(0.6 + wz));
                     bend = right.mul(side).add(V.UP).norm();
                 }
                 // Hizlaninca arkaya suzulur
-                target = target.sub(in.vel.mul(1.2));
+                if (!upper || in.viewEye == null) target = target.sub(in.vel.mul(1.2));
                 open = Math.sin(age * 0.11 + i * 2.6) > 0.93 ? 1.0 : 0.3;
             }
             if (ease < 1) {
@@ -182,9 +188,9 @@ public final class Rig {
                             double t = Math.max(0, Math.min(1, p[i].sub(q[j-1]).dot(edge) / Math.max(1e-8, edge.dot(edge))));
                             V delta = p[i].sub(q[j-1].add(edge.mul(t)));
                             double d = delta.len();
-                            if (d >= 0.48) continue;
+                            if (d >= 0.56) continue;
                             V away = d > 0.001 ? delta.mul(1/d) : right.mul(a % 2 == 0 ? -1 : 1).add(V.UP.mul(a < 2 ? 1 : -1)).norm();
-                            V candidate = p[i].add(away.mul(Math.min(0.16, (0.48-d)*0.65)));
+                            V candidate = p[i].add(away.mul(Math.min(0.16, (0.56-d)*0.65)));
                             if (world.ray(p[i], candidate) == null && world.ray(p[i-1], candidate) == null && world.ray(candidate, p[i+1]) == null) p[i] = candidate;
                         }
                     }
