@@ -32,6 +32,7 @@ public final class Renderer {
     private static Matrix4f mat;
     private static Matrix3f nmat;
     private static int light;
+    private static V cameraEye;
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent e) {
@@ -71,6 +72,7 @@ public final class Renderer {
     }
 
     private static void arm(Minecraft mc, Tentacle t, float pt, V eye) {
+        cameraEye = eye;
         int n = Tentacle.N;
         V[] c = new V[n];
         for (int i = 0; i < n; i++) c[i] = t.prev[i].lerp(t.pos[i], pt);
@@ -88,14 +90,14 @@ public final class Renderer {
             V from = s[i - 1], to = s[i];
             double len = from.dist(to);
             if (len < 1e-5) continue;
-            boolean hidden = eye != null && to.dist(eye) < 1.1;
+            boolean hidden = eye != null && to.dist(eye) < 0.65;
             V dir = to.sub(from).mul(1 / len);
             light = lightAt(mc, to);
             if (!hidden) beam(from, to, 0.045, 0.045, 45, 42, 40);
             while (next <= travelled + len) {
                 V at = from.add(dir.mul(next - travelled));
                 double r = 0.155 - 0.045 * i / s.length;
-                if (eye == null || at.dist(eye) >= 1.1) {
+                if (eye == null || at.dist(eye) >= 0.65) {
                     beam(at, at.add(dir.mul(0.13)), r, r * 0.82, 125, 132, 145);
                     V down = V.UP.mul(-1).sub(dir.mul(-dir.y()));
                     if (down.len() > 0.05) {
@@ -108,6 +110,7 @@ public final class Renderer {
             travelled += len;
         }
         claw(mc, t, pt, c[n - 1]);
+        cameraEye = null;
     }
 
     /** Uc parmakli kiskac + ortasinda kirmizi mercek. */
@@ -152,7 +155,12 @@ public final class Renderer {
 
     /** Iki nokta arasinda altigen, incelen cubuk. */
     private static void beam(V from, V to, double r0, double r1, int red, int green, int blue) {
-        V dir = to.sub(from).norm();
+        V axis = to.sub(from);
+        if (cameraEye != null) {
+            double q = Math.max(0, Math.min(1, cameraEye.sub(from).dot(axis) / Math.max(1e-9, axis.dot(axis))));
+            if (from.add(axis.mul(q)).dist(cameraEye) < 0.65 + Math.max(r0, r1)) return;
+        }
+        V dir = axis.norm();
         V a = dir.cross(Math.abs(dir.y()) > 0.9 ? new V(1, 0, 0) : V.UP).norm();
         V b = dir.cross(a).norm();
         for (int k = 0; k < 6; k++) {
