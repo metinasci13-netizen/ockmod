@@ -2,7 +2,7 @@ package com.ockarms.core;
 
 /** Dort dokunacin beyni: adim atma, tirmanma, bos durus, kavrama, saldiri. */
 public final class Rig {
-    public static final double REACH = 14.0;
+    public static final double REACH = 12.0;
     public static final int STRIKE_TICKS = 14, THROW_TICKS = 12;
 
     public static final class In {
@@ -28,7 +28,7 @@ public final class Rig {
     /** Bu tikte yere/duvara oturan dokunac sayisi (ses ve parcacik icin). */
     public int impacts;
     public final V[] impactAt = new V[4];
-    public boolean climbing;
+    public boolean climbing, wallContact;
     /** 0 = sirtta katli, 1 = tam acik */
     public double extend;
 
@@ -55,8 +55,10 @@ public final class Rig {
         double ease = extend * extend * (3 - 2 * extend);
         boolean ground = world.ray(chest, chest.add(new V(0, -14, 0))) != null;
         boolean wall = world.ray(chest, chest.add(fwd.mul(1.6))) != null;
+        wallContact = wall;
+        for (Foot foot : feet) if (foot.planted && Math.abs(foot.normal.y()) < 0.5 && foot.at.dist(chest) < REACH - 0.5) wallContact = true;
         boolean ceiling = world.ray(chest, chest.add(V.UP.mul(4.5))) != null;
-        climbing = in.walk && (wall || ceiling || !ground);
+        climbing = in.walk && (wallContact || ceiling || !ground);
         double speed = in.vel.len();
 
         for (int i = 0; i < 4; i++) {
