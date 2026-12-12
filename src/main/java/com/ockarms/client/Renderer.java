@@ -94,16 +94,16 @@ public final class Renderer {
             if (!hidden) beam(from, to, 0.045, 0.045, 45, 42, 40);
             while (next <= travelled + len) {
                 V at = from.add(dir.mul(next - travelled));
-                double r = 0.125 - 0.035 * i / s.length;
+                double r = 0.155 - 0.045 * i / s.length;
                 if (eye == null || at.dist(eye) >= 1.1) {
-                    beam(at, at.add(dir.mul(0.13)), r, r * 0.82, 165, 165, 172);
+                    beam(at, at.add(dir.mul(0.13)), r, r * 0.82, 125, 132, 145);
                     V down = V.UP.mul(-1).sub(dir.mul(-dir.y()));
                     if (down.len() > 0.05) {
                         V off = down.norm().mul(r * 0.8);
                         beam(at.add(off), at.add(off).add(dir.mul(0.12)), 0.035, 0.035, 190, 115, 35);
                     }
                 }
-                next += 0.19;
+                next += 0.17;
             }
             travelled += len;
         }
@@ -118,8 +118,8 @@ public final class Renderer {
         double open = t.prevOpen + (t.open - t.prevOpen) * pt;
         light = lightAt(mc, tip);
         beam(tip.sub(dir.mul(0.22)), tip.add(dir.mul(0.10)), 0.13, 0.19, 95, 95, 102);
-        for (int k = 0; k < 4; k++) {
-            double ang = Math.PI / 2 * k + Math.PI / 4;
+        for (int k = 0; k < 3; k++) {
+            double ang = 2 * Math.PI / 3 * k + Math.PI / 4;
             V r = a.mul(Math.cos(ang)).add(b.mul(Math.sin(ang)));
             V base = tip.add(r.mul(0.13)).add(dir.mul(0.08));
             // Kapaliyken sivri bir uc, acikken dort parmak
