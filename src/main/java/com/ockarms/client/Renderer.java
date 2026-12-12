@@ -53,7 +53,7 @@ public final class Renderer {
             ClientLogic.Visual vis = ClientLogic.VISUALS.get(p.getId());
             if (vis == null || !vis.ticked || !HarnessItem.wearing(p) || p.isInvisible()) continue;
             boolean firstPerson = p == mc.player && mc.options.getCameraType().isFirstPerson();
-            if (vis.rig.extend > 0.02) for (Tentacle t : vis.rig.arms) arm(mc, t, pt, firstPerson ? ClientLogic.v(p.getEyePosition(pt)) : null);
+            if (vis.rig.extend > 0.02) for (Tentacle t : vis.rig.arms) arm(mc, t, pt, firstPerson ? ClientLogic.v(cam) : null);
             if (!firstPerson) harness(mc, p, pt);
         }
         pose.popPose();
@@ -83,6 +83,19 @@ public final class Renderer {
             }
         }
         s[s.length - 1] = c[n - 1];
+        // Route the visible arm around the camera instead of cutting out a large section.
+        if (eye != null) {
+            V side = c[0].sub(eye); side = new V(side.x(), 0, side.z()).norm();
+            if (side.len() < 0.01) side = new V(1, 0, 0);
+            for (int i = 1; i < s.length - 1; i++) {
+                V delta = s[i].sub(eye);
+                double d = delta.len();
+                if (d < 0.85) {
+                    V away = delta.add(side.mul(0.45)).norm();
+                    s[i] = eye.add(away.mul(0.85));
+                }
+            }
+        }
 
         // Ic kablo + esit aralikli metal bogumlar
         double travelled = 0, next = 0;
@@ -90,14 +103,14 @@ public final class Renderer {
             V from = s[i - 1], to = s[i];
             double len = from.dist(to);
             if (len < 1e-5) continue;
-            boolean hidden = eye != null && to.dist(eye) < 1.05;
+            boolean hidden = eye != null && to.dist(eye) < 0.20;
             V dir = to.sub(from).mul(1 / len);
             light = lightAt(mc, to);
             if (!hidden) beam(from, to, 0.085, 0.085, 45, 42, 40);
             while (next <= travelled + len) {
                 V at = from.add(dir.mul(next - travelled));
                 double r = 0.155 - 0.045 * i / s.length;
-                if (eye == null || at.dist(eye) >= 1.05) {
+                if (eye == null || at.dist(eye) >= 0.20) {
                     beam(at, at.add(dir.mul(0.19)), r, r * 0.96, 125, 132, 145);
                     V down = V.UP.mul(-1).sub(dir.mul(-dir.y()));
                     if (down.len() > 0.05) {
@@ -158,7 +171,7 @@ public final class Renderer {
         V axis = to.sub(from);
         if (cameraEye != null) {
             double q = Math.max(0, Math.min(1, cameraEye.sub(from).dot(axis) / Math.max(1e-9, axis.dot(axis))));
-            if (from.add(axis.mul(q)).dist(cameraEye) < 1.05 + Math.max(r0, r1)) return;
+            if (from.add(axis.mul(q)).dist(cameraEye) < 0.20 + Math.max(r0, r1)) return;
         }
         V dir = axis.norm();
         V a = dir.cross(Math.abs(dir.y()) > 0.9 ? new V(1, 0, 0) : V.UP).norm();
