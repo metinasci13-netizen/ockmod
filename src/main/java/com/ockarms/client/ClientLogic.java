@@ -84,6 +84,10 @@ public final class ClientLogic {
         }
         if (mc.level == null || mc.player == null || mc.isPaused()) return;
         keys(mc.player);
+        Visual local = VISUALS.get(mc.player.getId());
+        if (walk && deployed && local != null && local.held >= 0) {
+            Net.toServer(new Net.HoldView(mc.player.getEyePosition(), mc.player.getLookAngle()));
+        }
         for (Player p : mc.level.players()) {
             if (!HarnessItem.wearing(p)) {
                 Visual old = VISUALS.get(p.getId());
