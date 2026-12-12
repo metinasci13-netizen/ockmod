@@ -71,6 +71,22 @@ public final class Tentacle {
         facing = facing.lerp(tip.sub(pos[N - 4]).norm(), 0.5).norm();
         open += (wantOpen - open) * 0.24;
     }
+    /** Relax sharp collision-induced bends without moving either attachment. */
+    public void smoothBends(Terrain world) {
+        for (int pass = 0; pass < 5; pass++) {
+            for (int i = 1; i < N - 1; i++) {
+                V a = pos[i].sub(pos[i-1]), b = pos[i+1].sub(pos[i]);
+                if (a.len() > 0.001 && b.len() > 0.001 && a.norm().dot(b.norm()) > 0.88) continue;
+                V mid = pos[i-1].lerp(pos[i+1], 0.5);
+                V candidate = pos[i].lerp(mid, 0.55);
+                if (world.ray(pos[i], candidate) == null
+                    && world.ray(pos[i-1], candidate) == null
+                    && world.ray(candidate, pos[i+1]) == null) pos[i] = candidate;
+            }
+        }
+        facing = facing.lerp(tip.sub(pos[N-4]).norm(), 0.25).norm();
+    }
+
     /** Small endpoint-preserving travelling flex, only during locomotion. */
     public void flexWalk(V side, double phase, double swing, boolean climbing, Terrain world) {
         double slack = Math.max(0, 1 - pos[0].dist(tip) / Rig.REACH);
