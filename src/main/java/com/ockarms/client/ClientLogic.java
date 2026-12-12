@@ -43,6 +43,7 @@ public final class ClientLogic {
     private static Vec3 zip;
     private static int zipTicks;
     private static double height = 3.2, rise;
+    private static double wallHoldY = Double.NaN;
 
     public static void receive(Net.State s) {
         Visual v = VISUALS.computeIfAbsent(s.player(), k -> new Visual());
@@ -78,6 +79,7 @@ public final class ClientLogic {
         if (mc.level != lastLevel) {
             lastLevel = mc.level;
             VISUALS.clear();
+            wallHoldY = Double.NaN;
             deployed = false;
             walk = false;
             zip = null;
@@ -182,8 +184,9 @@ public final class ClientLogic {
     @SubscribeEvent
     public static void move(TickEvent.PlayerTickEvent e) {
         if (e.phase != TickEvent.Phase.START || !(e.player instanceof LocalPlayer p)) return;
-        if (!HarnessItem.wearing(p) || p.isPassenger() || p.getAbilities().flying || p.isSpectator()) return;
+        if (!HarnessItem.wearing(p) || p.isPassenger() || p.getAbilities().flying || p.isSpectator()) { wallHoldY = Double.NaN; return; }
         if (zip != null) {
+            wallHoldY = Double.NaN;
             Vec3 to = zip.subtract(p.position().add(0, 1, 0));
             double dist = to.length();
             zipTicks++;
@@ -208,7 +211,7 @@ public final class ClientLogic {
             Net.toServer(new Net.Move(deployed, false, null));
             return;
         }
-        if (!walk || vis == null || p.isInWater()) return;
+        if (!walk || vis == null || p.isInWater()) { wallHoldY = Double.NaN; return; }
         if (vis.rig.planted() == 0 && !p.input.jumping && height <= 3.2) return;
 
         boolean climbing = vis.rig.climbing && (vis.rig.wallContact || !p.input.jumping);
@@ -240,8 +243,11 @@ public final class ClientLogic {
             want = new Vec3(want.x, Math.max(-0.8, Math.min(0.8, vy)), want.z);
         }
         if (climbing && vis.rig.wallContact && f == 0 && s == 0 && up == 0) {
-            p.setDeltaMovement(0, 0.08, 0);
+            if (Double.isNaN(wallHoldY)) wallHoldY = p.getY();
+            double correction = Math.max(-0.25, Math.min(0.25, (wallHoldY - p.getY()) * 0.65));
+            p.setDeltaMovement(0, correction, 0);
         } else {
+            wallHoldY = Double.NaN;
             p.setDeltaMovement(p.getDeltaMovement().lerp(want, 0.35));
         }
         p.resetFallDistance();
@@ -253,6 +259,7 @@ public final class ClientLogic {
         in.vel = v(p.position().subtract(p.xo, p.yo, p.zo));
         in.forward = v(Vec3.directionFromRotation(0, p.yBodyRot));
         in.look = v(p.getLookAngle());
+        if (p == Minecraft.getInstance().player && Minecraft.getInstance().options.getCameraType().isFirstPerson()) in.viewEye = v(p.getEyePosition());
         in.walk = vis.walk;
         in.deployed = vis.deployed;
         in.point = vis.point == null ? null : v(vis.point);
