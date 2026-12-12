@@ -172,6 +172,7 @@ public final class Rig {
                 }
             }
             separateArms(world, right);
+            if (climbing) for (Tentacle arm : arms) arm.smoothBends(world);
         }
     }
 
