@@ -33,7 +33,8 @@ public final class ClientLogic {
         Vec3 point;
         Vec3 zip;
         int held = -1, strike = -1, strikeSeq, throwSeq, strikeAge = -1, throwAge = -1;
-        Vec3 lastHold;
+        Vec3 lastHold, emptyTarget;
+        boolean emptyGrab;
     }
 
     static final Map<Integer, Visual> VISUALS = new HashMap<>();
@@ -55,6 +56,7 @@ public final class ClientLogic {
         }
         v.held = s.held();
         v.strike = s.strike();
+        v.emptyTarget = s.emptyTarget(); v.emptyGrab = s.emptyGrab();
         if (s.strikeSeq() != v.strikeSeq) { v.strikeSeq = s.strikeSeq(); v.strikeAge = 0; }
         if (s.throwSeq() != v.throwSeq) { v.throwSeq = s.throwSeq(); v.throwAge = 0; }
     }
@@ -272,6 +274,8 @@ public final class ClientLogic {
         if (held != null || (vis.throwAge >= 0 && vis.throwAge < 5 && vis.lastHold != null)) in.hold = v(vis.lastHold);
         Entity target = vis.strike < 0 ? null : p.level().getEntity(vis.strike);
         if (target != null) in.strike = v(target.position().add(0, target.getBbHeight() * 0.6, 0));
+        if (target == null && vis.emptyTarget != null) in.strike = v(vis.emptyTarget);
+        in.emptyGrab = vis.emptyGrab;
         in.strikeAge = vis.strikeAge;
         in.strikeArm = vis.strikeSeq % 2;
         in.throwAge = vis.throwAge;
