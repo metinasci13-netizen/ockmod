@@ -79,6 +79,7 @@ public final class Rig {
                     V walkingOut = climbing ? out : right.mul(side).add(V.UP.mul(0.45)).add(fwd.mul(0.15)).norm();
                     double claw = f.stepping ? 0.25 + 0.75 * Math.sin(Math.PI * f.t / f.dur) : 0.15;
                     arm.update(root, walkingOut, f.at, n, 1, claw, carry, world);
+                    arm.flexWalk(right.mul(side), age * 0.22 + i * 1.7, f.stepping ? Math.sin(Math.PI * f.t / f.dur) : 0, climbing, world);
                     continue;
                 }
             } else {
@@ -158,7 +159,7 @@ public final class Rig {
         if (!climbing && !upper) {
             V horizontal = new V(in.vel.x(), 0, in.vel.z());
             double pace = horizontal.len();
-            V advance = pace > 0.035 ? horizontal.norm().mul(Math.min(4.2, 1.1 + pace * 7.0)) : fwd.mul(-1.0);
+            V advance = pace > 0.035 ? horizontal.norm().mul(Math.min(6.2, 2.0 + pace * 10.0)) : fwd.mul(-1.0);
             ideal = in.pos.add(right.mul(side * 2.2)).add(advance);
         }
         ideal = ideal.add(new V(0, climbing ? (upper ? 3.0 : -1.2) : 0, 0));
@@ -187,7 +188,7 @@ public final class Rig {
         boolean groundLeg = !climbing && !upper;
         boolean crossed = groundLeg && f.planted && f.at.sub(chest).dot(right.mul(side)) < 0.25;
         V horizontalError = new V(f.at.x() - ideal.x(), 0, f.at.z() - ideal.z());
-        boolean far = !f.planted || crossed || (groundLeg ? horizontalError.len() > 1.65 + speed * 0.5 : f.at.dist(ideal) > 2.1 + speed * 0.5);
+        boolean far = !f.planted || crossed || (groundLeg ? horizontalError.len() > 2.8 + speed * 0.7 : f.at.dist(ideal) > 2.1 + speed * 0.5);
         if (!far || (f.planted && otherGroupStepping(i))) return;
         if (groundLeg && f.planted && !feet[i == 2 ? 3 : 2].planted) return;
         Terrain.Hit hit = find(world, chest, root, ideal, right.mul(side), fwd, i);
@@ -198,7 +199,7 @@ public final class Rig {
         f.toNormal = hit.normal();
         f.at = f.from;
         f.t = 0;
-        f.dur = (int) Math.max(4, Math.round(groundLeg ? 8 - speed * 7 : 9 - speed * 4));
+        f.dur = (int) Math.max(4, Math.round(groundLeg ? 11 - speed * 8 : 9 - speed * 4));
         f.planted = false;
         f.stepping = true;
     }
@@ -224,17 +225,18 @@ public final class Rig {
         };
         Terrain.Hit best = null;
         if (climbing) {
-            double vertical = i < 2 ? 3.6 : 0.4;
+            double vertical = i < 2 ? 4.5 : 0.6;
             for (double dy : new double[]{0, 1, -1, 2}) {
                 for (double lateral : new double[]{1.2, 2.4, 0.5}) {
-                    V target = chest.add(side.mul(lateral)).add(V.UP.mul(vertical + dy)).add(fwd.mul(5));
-                    Terrain.Hit h = world.ray(chest, target);
+                    V start = chest.add(side.mul(lateral)).add(V.UP.mul(vertical + dy));
+                    if (world.ray(chest, start) != null) continue;
+                    Terrain.Hit h = world.ray(start, start.add(fwd.mul(5)));
                     if (h == null || Math.abs(h.normal().y()) > 0.5 || root.dist(h.pos()) > REACH - 0.5) continue;
                     boolean occupied = false;
                     for (int j = 0; j < 4; j++) {
                         if (j != i && (feet[j].planted || feet[j].stepping) && (feet[j].stepping ? feet[j].to : feet[j].at).dist(h.pos()) < 0.9) occupied = true;
                     }
-                    if (!occupied) return h;
+                    if (!occupied && h.pos().sub(chest).dot(side) > 0.25) return h;
                 }
             }
         }
