@@ -132,7 +132,7 @@ public final class Rig {
                 double wz = Math.sin(p * 0.6 + 2 * i) * 0.20;
                 if (upper) {
                     V aim = in.look.norm();
-                    target = root.add(right.mul(side * (2.0 + wx))).add(V.UP.mul(0.35 + wy)).add(aim.mul(2.3 + wz));
+                    target = root.add(right.mul(side * (2.0 + wx))).add(V.UP.mul((in.walk && !climbing ? 1.8 : 0.35) + wy)).add(aim.mul((in.walk && !climbing ? 1.2 : 2.3) + wz));
                     bend = in.look.mul(-1).add(V.UP.mul(0.4)).norm();
                 } else {
                     target = root.add(right.mul(side * (2.1 + wx))).add(V.UP.mul(-0.7 + wy)).add(fwd.mul(0.6 + wz));
@@ -148,13 +148,28 @@ public final class Rig {
             }
             arm.update(root, out, target, bend, snap, open, carry, world);
         }
-        if (in.walk && extend > 0.6 && in.hold == null && in.zip == null && in.strike == null) separateArms(world, right);
+        if (in.walk && extend > 0.6 && in.hold == null && in.zip == null && in.strike == null) {
+            if (!climbing) {
+                for (int a = 0; a < 2; a++) {
+                    V[] p = arms[a].pos;
+                    for (int i = 1; i < Tentacle.N; i++) {
+                        double u = i / (Tentacle.N - 1.0);
+                        double floor = chest.y() + 0.65 * Math.sin(Math.PI * u * 0.5);
+                        V candidate = new V(p[i].x(), Math.max(p[i].y(), floor), p[i].z());
+                        if (world.ray(p[i], candidate) == null && world.ray(p[i-1], candidate) == null
+                            && (i == Tentacle.N-1 || world.ray(candidate, p[i+1]) == null)) p[i] = candidate;
+                    }
+                    arms[a].tip = p[Tentacle.N-1];
+                }
+            }
+            separateArms(world, right);
+        }
     }
 
     private void separateArms(Terrain world, V right) {
-        for (int pass = 0; pass < 2; pass++) {
+        for (int pass = 0; pass < 3; pass++) {
             for (int a = 0; a < 4; a++) {
-                if (!feet[a].planted && !feet[a].stepping) continue;
+                if (a >= 2 && !feet[a].planted && !feet[a].stepping) continue;
                 V[] p = arms[a].pos;
                 for (int b = 0; b < 4; b++) {
                     if (a == b) continue;
@@ -165,9 +180,9 @@ public final class Rig {
                             double t = Math.max(0, Math.min(1, p[i].sub(q[j-1]).dot(edge) / Math.max(1e-8, edge.dot(edge))));
                             V delta = p[i].sub(q[j-1].add(edge.mul(t)));
                             double d = delta.len();
-                            if (d >= 0.32) continue;
+                            if (d >= 0.48) continue;
                             V away = d > 0.001 ? delta.mul(1/d) : right.mul(a % 2 == 0 ? -1 : 1).add(V.UP.mul(a < 2 ? 1 : -1)).norm();
-                            V candidate = p[i].add(away.mul(Math.min(0.10, (0.32-d)*0.5)));
+                            V candidate = p[i].add(away.mul(Math.min(0.16, (0.48-d)*0.65)));
                             if (world.ray(p[i], candidate) == null && world.ray(p[i-1], candidate) == null && world.ray(candidate, p[i+1]) == null) p[i] = candidate;
                         }
                     }
