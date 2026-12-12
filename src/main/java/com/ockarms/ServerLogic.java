@@ -38,6 +38,7 @@ public final class ServerLogic {
         Vec3 zip;
         Entity held, strike, thrown;
         boolean heldNoGravity;
+        double holdDistance = 2.5;
         int strikeSeq, throwSeq, strikeTimer = -1, throwTimer = -1, thrownTimer;
         final Set<Integer> thrownHit = new HashSet<>();
     }
@@ -65,6 +66,8 @@ public final class ServerLogic {
         if (type == Net.GRAB) {
             if (d.held != null) release(d);
             else grab(p, d);
+        } else if ((type == Net.GRAB_NEAR || type == Net.GRAB_FAR) && d.held != null) {
+            d.holdDistance = Math.max(1.5, Math.min(12.0, d.holdDistance + (type == Net.GRAB_NEAR ? -0.5 : 0.5)));
         } else if (type == Net.THROW && d.held != null && d.throwTimer < 0) {
             d.throwTimer = 0;
             d.throwSeq++;
@@ -81,13 +84,17 @@ public final class ServerLogic {
     }
 
     private static Entity aimedEntity(ServerPlayer p, double range) {
+        return aimedEntity(p, range, false);
+    }
+
+    private static Entity aimedEntity(ServerPlayer p, double range, boolean mobsOnly) {
         Vec3 from = p.getEyePosition(), dir = p.getLookAngle();
         Vec3 to = from.add(dir.scale(range));
         HitResult wall = p.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
         if (wall.getType() != HitResult.Type.MISS) to = wall.getLocation();
         AABB box = p.getBoundingBox().expandTowards(dir.scale(range)).inflate(1.5);
         EntityHitResult hit = ProjectileUtil.getEntityHitResult(p, from, to, box,
-                e -> !e.isSpectator() && e != p && (e.isPickable() || e instanceof ItemEntity), range * range);
+                e -> !e.isSpectator() && e != p && (mobsOnly ? e instanceof net.minecraft.world.entity.Mob && e.isAlive() : (e.isPickable() || e instanceof ItemEntity)), range * range);
         return hit == null ? null : hit.getEntity();
     }
 
@@ -96,22 +103,10 @@ public final class ServerLogic {
     }
 
     private static void grab(ServerPlayer p, Data d) {
-        Entity e = aimedEntity(p, GRAB_RANGE);
-        if (e != null) {
-            // Patronlar tutulamayacak kadar buyuk
-            if (e.getBbWidth() > 3 || e.getBbHeight() > 4 || !mayHarm(p, e)) return;
-        } else {
-            Vec3 from = p.getEyePosition();
-            BlockHitResult hit = p.level().clip(new ClipContext(from, from.add(p.getLookAngle().scale(GRAB_RANGE)),
-                    ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
-            if (hit.getType() != HitResult.Type.BLOCK) return;
-            BlockPos pos = hit.getBlockPos();
-            BlockState state = p.level().getBlockState(pos);
-            if (state.hasBlockEntity() || state.getDestroySpeed(p.level(), pos) < 0
-                    || !p.mayBuild() || !p.level().mayInteract(p, pos)) return;
-            FallingBlockEntity block = FallingBlockEntity.fall((ServerLevel) p.level(), pos, state);
-            e = block;
-        }
+        Entity e = aimedEntity(p, GRAB_RANGE, true);
+        if (e == null || e.getBbWidth() > 3 || e.getBbHeight() > 4) return;
+        for (Data other : ALL.values()) if (other.held == e) return;
+        d.holdDistance = 2.5;
         e.stopRiding();
         d.held = e;
         d.heldNoGravity = e.isNoGravity();
@@ -169,8 +164,12 @@ public final class ServerLogic {
     }
 
     private static void hold(ServerPlayer p, Data d, Entity e) {
-        Vec3 want = p.getEyePosition().add(p.getLookAngle().scale(3.2 + e.getBbWidth()))
-                .subtract(0, e.getBbHeight() * 0.5, 0);
+        Vec3 eye = p.getEyePosition();
+        double distance = Math.max(d.holdDistance, 0.8 + e.getBbWidth() * 0.5);
+        Vec3 center = eye.add(p.getLookAngle().scale(distance));
+        HitResult wall = p.level().clip(new ClipContext(eye, center, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
+        if (wall.getType() != HitResult.Type.MISS) center = eye.add(p.getLookAngle().scale(Math.max(0.5, eye.distanceTo(wall.getLocation()) - e.getBbWidth() * 0.5)));
+        Vec3 want = center.subtract(0, e.getBbHeight() * 0.5, 0);
         Vec3 next = e.position().lerp(want, 0.35);
         e.resetFallDistance();
         if (e instanceof FallingBlockEntity b) b.time = 1;
