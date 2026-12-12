@@ -77,7 +77,7 @@ public final class Tentacle {
         for (int i = 1; i < N - 1; i++) {
             double u = i / (N - 1.0);
             double envelope = Math.sin(Math.PI * u);
-            double amplitude = slack * envelope * (0.25 + 0.65 * swing);
+            double amplitude = slack * envelope * (0.12 + 0.28 * swing);
             if (climbing) amplitude *= 0.45;
             V candidate = pos[i].add(side.mul(amplitude * (0.65 + 0.35 * Math.sin(phase - u * 7))))
                 .add(V.UP.mul(amplitude * 0.5 * Math.sin(phase - u * 7)));
