@@ -153,6 +153,12 @@ public final class Rig {
         V lead = in.vel.mul(5);
         if (lead.len() > 3) lead = lead.norm().mul(3);
         V ideal = in.pos.add(right.mul(side * (upper ? 3.8 : 2.0))).add(fwd.mul(upper ? 1.8 : -1.0)).add(lead);
+        if (!climbing && !upper) {
+            V horizontal = new V(in.vel.x(), 0, in.vel.z());
+            double pace = horizontal.len();
+            V advance = pace > 0.035 ? horizontal.norm().mul(Math.min(4.2, 1.1 + pace * 7.0)) : fwd.mul(-1.0);
+            ideal = in.pos.add(right.mul(side * 2.2)).add(advance);
+        }
         ideal = ideal.add(new V(0, climbing ? (upper ? 3.0 : -1.2) : 0, 0));
 
         if (f.stepping) {
@@ -174,8 +180,12 @@ public final class Rig {
             boolean gone = world.ray(f.at.add(f.normal.mul(0.25)), f.at.sub(f.normal.mul(0.25))) == null;
             if (gone || root.dist(f.at) > REACH) f.planted = false;
         }
-        boolean far = !f.planted || f.at.dist(ideal) > 2.1 + speed * 0.5;
-        if (!far || otherGroupStepping(i)) return;
+        boolean groundLeg = !climbing && !upper;
+        boolean crossed = groundLeg && f.planted && f.at.sub(chest).dot(right.mul(side)) < 0.25;
+        V horizontalError = new V(f.at.x() - ideal.x(), 0, f.at.z() - ideal.z());
+        boolean far = !f.planted || crossed || (groundLeg ? horizontalError.len() > 1.65 + speed * 0.5 : f.at.dist(ideal) > 2.1 + speed * 0.5);
+        if (!far || (f.planted && otherGroupStepping(i))) return;
+        if (groundLeg && f.planted && !feet[i == 2 ? 3 : 2].planted) return;
         Terrain.Hit hit = find(world, chest, root, ideal, right.mul(side), fwd, i);
         if (hit == null || (f.planted && hit.pos().dist(f.at) < 0.7)) return;
         f.from = f.planted ? f.at : arms[i].tip;
@@ -184,7 +194,7 @@ public final class Rig {
         f.toNormal = hit.normal();
         f.at = f.from;
         f.t = 0;
-        f.dur = (int) Math.max(4, Math.round(9 - speed * 4));
+        f.dur = (int) Math.max(4, Math.round(groundLeg ? 8 - speed * 7 : 9 - speed * 4));
         f.planted = false;
         f.stepping = true;
     }
@@ -213,6 +223,7 @@ public final class Rig {
         for (V[] r : rays) {
             Terrain.Hit h = world.ray(r[0], r[1]);
             if (h == null || root.dist(h.pos()) > REACH - 0.5) continue;
+            if (!climbing && i >= 2 && (h.normal().y() < 0.5 || h.pos().sub(chest).dot(side) < 0.5)) continue;
             double score = h.pos().dist(ideal);
             for (int j = 0; j < 4; j++) {
                 if (j != i && (feet[j].planted || feet[j].stepping) && feet[j].at.dist(h.pos()) < 1.0) score += 3;
@@ -221,13 +232,13 @@ public final class Rig {
         }
         // Preserve existing flat-ground gait; search nearby footholds only
         // when the original candidate is absent or poorly placed.
-        if (!climbing && i >= 2 && best == null) {
+        if (!climbing && i >= 2 && (best == null || bestScore > 3.0)) {
             Terrain.Hit groundBest = null;
             double groundScore = Double.MAX_VALUE;
             for (double lateral : new double[]{0, 0.75, -0.75, 1.5, -1.5}) {
                 for (double forward : new double[]{0, 0.8, -0.8, 1.6, -1.6}) {
                     V sample = ideal.add(side.mul(lateral)).add(fwd.mul(forward));
-                    Terrain.Hit h = world.ray(sample.add(V.UP.mul(2.5)), sample.sub(V.UP.mul(5)));
+                    Terrain.Hit h = world.ray(sample.add(V.UP.mul(2.5)), sample.sub(V.UP.mul(8)));
                     if (h == null || h.normal().y() < 0.5 || root.dist(h.pos()) > REACH - 0.5) continue;
                     if (h.pos().sub(chest).dot(side) < 0.5) continue;
                     double score = h.pos().dist(ideal);
