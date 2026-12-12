@@ -180,10 +180,20 @@ public final class ClientLogic {
             return;
         }
         Visual vis = VISUALS.get(p.getId());
+        if (walk && p.input.shiftKeyDown && p.onGround()) {
+            walk = false;
+            height = 3.2;
+            rise = 0.3;
+            if (vis != null) vis.walk = false;
+            Vec3 velocity = p.getDeltaMovement();
+            p.setDeltaMovement(velocity.x * 0.15, Math.min(0, velocity.y), velocity.z * 0.15);
+            Net.toServer(new Net.Move(deployed, false, null));
+            return;
+        }
         if (!walk || vis == null || vis.rig.planted() == 0 || p.isInWater()) return;
 
         boolean climbing = vis.rig.climbing;
-        double speed = p.isSprinting() ? 1.8 : 1.05;
+        double speed = p.input.shiftKeyDown ? 0.20 : p.isSprinting() ? 0.48 : 0.28;
         float f = Math.signum(p.input.forwardImpulse), s = Math.signum(p.input.leftImpulse);
         Vec3 look = p.getLookAngle();
         Vec3 flat = Vec3.directionFromRotation(0, p.getYRot());
@@ -194,18 +204,19 @@ public final class ClientLogic {
         double up = p.input.jumping ? 1 : p.input.shiftKeyDown ? -1 : 0;
         if (climbing) {
             double vy = want.y + up * 0.55;
-            if (p.horizontalCollision && f > 0) vy = 0.55;
+            if (p.horizontalCollision && f > 0 && !p.input.shiftKeyDown) vy = 0.55;
             want = new Vec3(want.x, vy, want.z);
         } else {
             // Yerde: alt dokunaclar govdeyi havada tasir
-            height = Math.max(0.3, Math.min(6.0, height + up * 0.25));
+            height = Math.max(0.0, Math.min(6.0, height + up * 0.25));
             Vec3 from = p.position().add(0, 0.5, 0);
             BlockHitResult h = p.level().clip(new ClipContext(from, from.add(want.x * 3, -11, want.z * 3),
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
             double vy = h.getType() == HitResult.Type.BLOCK
                     ? (h.getLocation().y + rise - p.getY()) * 0.22 : -0.3;
             rise += (height - rise) * 0.12;
-            if (p.horizontalCollision) vy = 0.5;
+            if (p.input.shiftKeyDown && height <= 0.05) vy = Math.min(vy, -0.18);
+            if (p.horizontalCollision && !p.input.shiftKeyDown) vy = 0.5;
             want = new Vec3(want.x, Math.max(-0.8, Math.min(0.8, vy)), want.z);
         }
         p.setDeltaMovement(p.getDeltaMovement().lerp(want, 0.35));
