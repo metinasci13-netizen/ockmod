@@ -141,7 +141,7 @@ public final class ClientLogic {
         } else {
             if (doubleJump) {
                 if (walk) {
-                    height = Math.min(11.0, Math.max(3.2, height + 1.5));
+                    height = Math.min(9.0, Math.max(3.2, height + 1.5));
                 } else {
                     walk = true;
                     height = 3.2;
@@ -211,7 +211,7 @@ public final class ClientLogic {
         if (!walk || vis == null || p.isInWater()) return;
         if (vis.rig.planted() == 0 && !p.input.jumping && height <= 3.2) return;
 
-        boolean climbing = vis.rig.climbing && !p.input.jumping;
+        boolean climbing = vis.rig.climbing && (vis.rig.wallContact || !p.input.jumping);
         double speed = p.input.shiftKeyDown ? 0.20 : p.isSprinting() ? 0.48 : 0.28;
         float f = Math.signum(p.input.forwardImpulse), s = Math.signum(p.input.leftImpulse);
         Vec3 look = p.getLookAngle();
@@ -223,11 +223,12 @@ public final class ClientLogic {
         double up = p.input.jumping ? 1 : p.input.shiftKeyDown ? -1 : 0;
         if (climbing) {
             double vy = want.y + up * 0.55;
+            if (vis.rig.wallContact && f == 0 && s == 0 && up == 0) vy = 0.08;
             if (p.horizontalCollision && f > 0 && !p.input.shiftKeyDown) vy = 0.55;
             want = new Vec3(want.x, vy, want.z);
         } else {
             // Yerde: alt dokunaclar govdeyi havada tasir
-            height = Math.max(0.0, Math.min(11.0, height + up * 0.40));
+            height = Math.max(0.0, Math.min(9.0, height + up * 0.40));
             Vec3 from = p.position().add(0, 0.5, 0);
             BlockHitResult h = p.level().clip(new ClipContext(from, from.add(want.x * 3, -15, want.z * 3),
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
