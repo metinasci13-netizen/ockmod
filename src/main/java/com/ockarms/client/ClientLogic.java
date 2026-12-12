@@ -136,10 +136,14 @@ public final class ClientLogic {
             zip = null;
         } else {
             if (doubleJump) {
-                walk = !walk;
+                if (walk) {
+                    height = Math.min(6.0, Math.max(3.2, height + 1.5));
+                } else {
+                    walk = true;
+                    height = 3.2;
+                    rise = 0.3;
+                }
                 zip = null;
-                height = 3.2;
-                rise = 0.3;
                 // Yaratici modda cift bosluk ucusu da acar; dokunaclar acikken iptal et
                 if (p.getAbilities().flying) {
                     p.getAbilities().flying = false;
@@ -150,7 +154,7 @@ public final class ClientLogic {
                 if (zip != null) zip = null;
                 else {
                     Vec3 from = p.getEyePosition();
-                    BlockHitResult h = p.level().clip(new ClipContext(from, from.add(p.getLookAngle().scale(40)),
+                    BlockHitResult h = p.level().clip(new ClipContext(from, from.add(p.getLookAngle().scale(14)),
                             ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
                     if (h.getType() == HitResult.Type.BLOCK) {
                         zip = h.getLocation();
@@ -184,7 +188,7 @@ public final class ClientLogic {
                 walk = true;
                 Net.toServer(new Net.Move(true, true, null));
             } else if (zipTicks > 3) {   // once dokunaclar tutunsun
-                Vec3 want = to.normalize().scale(Math.min(1.9, 0.35 + zipTicks * 0.09));
+                Vec3 want = to.normalize().scale(Math.min(1.1, 0.25 + zipTicks * 0.07));
                 p.setDeltaMovement(p.getDeltaMovement().lerp(want, 0.4));
             }
             return;
@@ -200,7 +204,8 @@ public final class ClientLogic {
             Net.toServer(new Net.Move(deployed, false, null));
             return;
         }
-        if (!walk || vis == null || vis.rig.planted() == 0 || p.isInWater()) return;
+        if (!walk || vis == null || p.isInWater()) return;
+        if (vis.rig.planted() == 0 && !p.input.jumping && height <= 3.2) return;
 
         boolean climbing = vis.rig.climbing;
         double speed = p.input.shiftKeyDown ? 0.20 : p.isSprinting() ? 0.48 : 0.28;
