@@ -11,6 +11,7 @@ public final class Rig {
         public int clawMask, manualMask, bladeMask, holdMask, attackMask;
         public V viewEye, reactionTarget;
         public int reaction;
+        public boolean reactionThreat;
         /** B tusu: ust sag dokunacin elle yonlendirildigi nokta */
         public V point;
         public V zip, hold, strike;
@@ -42,6 +43,8 @@ public final class Rig {
     private int idleCount;
     private int reactionKind,reactionAge,reactionCooldown;
     private V reactionFocus;
+    private double reactionWeight;
+    private boolean reactionArmed;
     private int idlePartner=-1;
     private double idleStyle;
     private final java.util.ArrayDeque<Integer> idleHistory=new java.util.ArrayDeque<>();
@@ -90,13 +93,18 @@ public final class Rig {
         boolean ceiling = world.ray(chest, chest.add(V.UP.mul(4.5))) != null;
         climbing = in.walk && (wallContact || ceiling || !ground);
         double speed = in.vel.len();
-        if(reactionCooldown>0) reactionCooldown--;
-        if(in.reaction==0 || !in.deployed || in.hold!=null || in.strike!=null || in.zip!=null || in.point!=null) { reactionKind=0; reactionAge=0; }
-        else if((reactionKind==0 && reactionCooldown==0) || in.reaction==6 && reactionKind!=6) { reactionKind=in.reaction; reactionAge=0; reactionFocus=in.reactionTarget; }
-        if(reactionKind!=0) {
-            reactionAge++;
-            if(in.reaction==reactionKind && in.reactionTarget!=null) reactionFocus=reactionFocus==null?in.reactionTarget:reactionFocus.lerp(in.reactionTarget,.22);
-            if(reactionAge>100) { reactionKind=0; reactionCooldown=45; }
+        boolean reactionAllowed=in.deployed && in.hold==null && in.strike==null && in.zip==null && in.point==null && in.releaseAge<0 && in.throwAge<0;
+        if(!reactionAllowed) { reactionKind=0; reactionAge=0; reactionWeight=0; reactionArmed=false; }
+        else if(in.reaction!=0) {
+            if(reactionKind!=in.reaction) { reactionKind=in.reaction; reactionAge=0; }
+            reactionAge=Math.min(1000000,reactionAge+1);
+            reactionWeight=Math.min(1,reactionWeight+.075);
+            reactionArmed=in.reactionThreat;
+            if(in.reactionTarget!=null) reactionFocus=reactionFocus==null?in.reactionTarget:reactionFocus.lerp(in.reactionTarget,.22);
+        } else {
+            reactionWeight=Math.max(0,reactionWeight-.065);
+            reactionArmed=false;
+            if(reactionWeight==0) { reactionKind=0; reactionAge=0; reactionFocus=null; }
         }
         boolean quiet = reactionKind==0 && in.deployed && extend>.95 && !in.walk && speed<.045 && in.hold==null && in.strike==null && in.zip==null && in.point==null && in.throwAge<0 && in.releaseAge<0 && (lastLook==null || lastLook.dot(in.look.norm())>.985);
         lastLook=in.look.norm();
@@ -140,7 +148,7 @@ public final class Rig {
             boolean releasing = (in.holdMask&(1<<i))!=0 && in.releaseTarget != null && in.releaseAge >= 0 && in.releaseAge < 9 && in.throwAge < 0;
             arm.prevBlade=arm.blade;
             boolean bladeAllowed=in.deployed && !holding && !zipping && !(in.walk && (!upper || climbing));
-            arm.blade+=((bladeAllowed && (in.bladeMask&(1<<i))!=0?1:0)-arm.blade)*.4;
+            arm.blade+=((bladeAllowed && ((in.bladeMask&(1<<i))!=0 || reactionArmed && reactionWeight>.35 && !striking)?1:0)-arm.blade)*.4;
             boolean walker = !releasing && !airborneLeap && in.walk && (!upper || climbing) && extend > 0.6 && !striking && !holding && !zipping ;
 
             if (walker) {
@@ -396,10 +404,10 @@ public final class Rig {
                     snap=.30;
                 }
             }
-            if(reactionKind!=0 && reactionFocus!=null && !walker && !striking && !holding && !zipping && !releasing && (in.bladeMask&(1<<i))==0) {
-                double t=reactionAge/100.0;
+            if(reactionKind!=0 && reactionFocus!=null && !walker && !striking && !holding && !zipping && !releasing ) {
+                double t=Math.min(1,reactionAge/100.0);
                 double delay=(i==1?0:i==0?.06:i==2?.12:.18);
-                double blend=idleRamp(t,delay,delay+.14)*(1-idleRamp(t,.78,1));
+                double blend=idleRamp(t,delay,delay+.14)*reactionWeight;
                 V focus=reactionFocus, toward=focus.sub(chest).norm();
                 V eye=in.viewEye!=null?in.viewEye:in.pos.add(V.UP.mul(1.62));
                 V pose=target;
@@ -440,6 +448,7 @@ public final class Rig {
                     idleFacing=focus.sub(target).norm(); idleBlend=blend; bodyGesture=.85*blend;
                     out=out.add(right.mul(side*.7*blend)).norm();
                     if((in.manualMask&(1<<i))==0) open=open+(gesture-open)*blend;
+                    if(arm.blade>.1) open=Math.max(open,.65);
                     snap=.32;
                 }
             }
@@ -448,7 +457,7 @@ public final class Rig {
                 open *= ease;
             }
             arm.update(root, out, target, bend, snap, open, carry, world);
-            if(idleFacing!=null && idleBlend>.01) arm.expressiveCurl(idleFacing,right.mul(side),idleAge*.13+i*.8,idleBlend*(.65+bodyGesture*.9),world);
+            if(idleFacing!=null && idleBlend>.01) arm.expressiveCurl(idleFacing,right.mul(side),(reactionKind!=0?reactionAge:idleAge)*.13+i*.8,idleBlend*(.65+bodyGesture*.9),world);
             if(idleFacing!=null) arm.facing=arm.facing.lerp(idleFacing,idleBlend*.8).norm();
             if (holding && (in.grabAge < 0 || in.grabAge >= 3) && in.throwAge < 0) {
                 arm.facing = arm.facing.lerp(in.hold.sub(arm.tip).norm(), 0.65).norm();
