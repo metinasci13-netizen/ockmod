@@ -231,6 +231,7 @@ public final class Rig {
                     V wrist=f.at.add(n.mul(clearance));
                     arm.update(root, walkingOut, wrist, n, 1, claw, carry, world);
                     if(f.planted) arm.plantedGrip(f.at,n,world);
+                    if(climbing) arm.climbShape(root,wrist,n,walkingOut,world);
                     arm.flexWalk(climbing && f.planted ? f.normal : right.mul(side), (climbing && !f.stepping ? 0 : age * 0.15) + i * 1.7, f.stepping ? Math.sin(Math.PI * f.t / f.dur) : 0, climbing, world);
                     continue;
                 }
@@ -693,7 +694,7 @@ public final class Rig {
         if(climbing && f.planted) {
             int otherSupports=0;
             for(int j=0;j<4;j++) if(j!=i && feet[j].planted) otherSupports++;
-            if(otherSupports<1 && root.dist(f.at)<REACH-1.5) return;
+            if(otherSupports<2 && root.dist(f.at)<REACH-1.5) return;
         }
         if (groundLeg && f.planted && !feet[i == 2 ? 3 : 2].planted) return;
         Terrain.Hit hit=null;
@@ -769,11 +770,13 @@ public final class Rig {
                     for (int j = 0; j < 4; j++) {
                         if (j != i && (feet[j].planted || feet[j].stepping) && (feet[j].stepping ? feet[j].to : feet[j].at).dist(h.pos()) < 0.9) occupied = true;
                     }
-                    if (!occupied && h.pos().sub(chest).dot(side) > 0.25 && (!feet[i].planted || h.pos().dist(feet[i].at) > 0.7)) return h;
+                    if (!occupied && h.pos().sub(chest).dot(side) > 0.25 && (!feet[i].planted || h.pos().dist(feet[i].at) > 0.7)) {
+                        if(best==null || h.pos().dist(ideal)+root.dist(h.pos())*.25 < best.pos().dist(ideal)+root.dist(best.pos())*.25) best=h;
+                    }
                 }
             }
         }
-        double bestScore = Double.MAX_VALUE;
+        double bestScore = best==null?Double.MAX_VALUE:best.pos().dist(ideal)+root.dist(best.pos())*.25;
         if(climbing) for(V direction:new V[]{side,side.add(fwd).norm(),side.sub(fwd).norm(),fwd.mul(-1)}) {
             V start=chest.add(V.UP.mul(i<2?2.4:-.5));
             if(world.ray(chest,start)!=null) continue;
@@ -788,6 +791,11 @@ public final class Rig {
             if (h == null || root.dist(h.pos()) > REACH - 0.5) continue;
             if (!climbing && i >= 2 && (h.normal().y() < 0.5 || h.pos().sub(chest).dot(side) < 0.5)) continue;
             double score = h.pos().dist(ideal);
+            if(climbing) {
+                score+=root.dist(h.pos())*.25;
+                if(h.pos().sub(chest).dot(side)<-.3) score+=3;
+                if(feet[i].planted && feet[i].normal.dot(h.normal())<.5) score+=.6;
+            }
             for (int j = 0; j < 4; j++) {
                 if (j != i && (feet[j].planted || feet[j].stepping) && feet[j].at.dist(h.pos()) < 1.0) score += 3;
             }
