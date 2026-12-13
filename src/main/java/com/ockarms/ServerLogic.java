@@ -56,6 +56,8 @@ public final class ServerLogic {
     static void move(ServerPlayer p, boolean deployed, boolean walk, Vec3 zip) {
         if (!HarnessItem.wearing(p)) return;
         Data d = data(p);
+        if(d.emergency!=0 && deployed && !walk) {sync(p,d);return;}
+        if(d.emergency!=0 && !deployed) {d.rescueLatched=true;}
         if(d.deployed!=deployed || d.walk!=walk || !java.util.Objects.equals(d.zip,zip)) {
             d.autoOpened=false; d.emergency=0; d.rescueCooldown=600;
         }
@@ -337,11 +339,11 @@ public final class ServerLogic {
             d.autoOpened=false; d.emergency=0; d.rescueLatched=false; d.safeTicks=0; d.rescueTicks=0;
             return old!=0 || was!=d.deployed;
         }
-        boolean wet=p.isEyeInFluid(net.minecraft.tags.FluidTags.WATER);
+        boolean wet=p.isInWater() || p.isEyeInFluid(net.minecraft.tags.FluidTags.WATER);
         boolean drowning=wet && p.getAirSupply()<=60;
         boolean critical=p.getHealth()<=6;
         if(!critical && !drowning) d.rescueLatched=false;
-        if(d.emergency==0 && (drowning || critical && !d.rescueLatched) && d.rescueCooldown==0) {
+        if(d.emergency==0 && (wet && (critical || drowning) || critical && !d.rescueLatched && d.rescueCooldown==0)) {
             d.autoOpened=!d.deployed; d.previousWalk=d.walk; d.deployed=true; d.walk=true; d.zip=null;
             d.emergency=wet?2:1; d.safeTicks=0; d.rescueTicks=0; d.rescueLatched=true;
         }
@@ -353,11 +355,11 @@ public final class ServerLogic {
                 Vec3 v=p.getDeltaMovement();
                 p.setDeltaMovement(v.x,Math.max(v.y,.85),v.z); p.hurtMarked=true; d.safeTicks=0;
             } else {
-                boolean threat=!p.level().getEntitiesOfClass(net.minecraft.world.entity.Mob.class,p.getBoundingBox().inflate(9),m->m.isAlive() && (m instanceof net.minecraft.world.entity.monster.Enemy || m.getTarget()==p)).isEmpty();
-                if(p.isInWater() || threat || p.hurtTime>0 || d.rescueTicks<60) d.safeTicks=0;
+                boolean threat=!p.level().getEntitiesOfClass(net.minecraft.world.entity.Mob.class,p.getBoundingBox().inflate(16),m->m.isAlive() && (m instanceof net.minecraft.world.entity.monster.Enemy || m.getTarget()==p)).isEmpty();
+                if(p.isInWater() || threat || p.hurtTime>0 || d.rescueTicks<100) d.safeTicks=0;
                 else d.safeTicks++;
             }
-            if(d.safeTicks>=30 || d.rescueTicks>=240) {
+            if(d.safeTicks>=80) {
                 d.emergency=0; d.rescueCooldown=600; d.walk=d.previousWalk;
                 if(d.autoOpened) {d.deployed=false;d.walk=false;d.zip=null;release(d);}
                 d.autoOpened=false;
