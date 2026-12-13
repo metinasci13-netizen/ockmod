@@ -148,7 +148,10 @@ public final class Renderer {
         beam(wrist, tip.add(tangent.mul(0.045)), 0.115, 0.145, 105, 110, 120);
         // A short universal joint overlaps both the arm and independently rotating claw.
         V facing = t.prevFacing.lerp(t.facing, pt).norm();
-        beam(tip.sub(facing.mul(0.16)), tip.add(facing.mul(0.045)), 0.145, 0.15, 105, 110, 120);
+        beam(tip.sub(facing.mul(0.16)), tip.add(facing.mul(0.12)), 0.145, 0.18, 105, 110, 120);
+        // Solid overlapping swivel hub, independent of claw rotation.
+        beam(tip.sub(tangent.mul(.19)),tip.add(tangent.mul(.19)),.16,.16,105,110,120);
+        beam(tip.sub(facing.mul(.12)),tip.add(facing.mul(.19)),.18,.18,105,110,120);
         claw(mc, t, pt, tip);
         cameraEye = null;
     }
@@ -164,7 +167,7 @@ public final class Renderer {
         for (int k = 0; k < 3; k++) {
             double ang = 2 * Math.PI / 3 * k + Math.PI / 4;
             V r = a.mul(Math.cos(ang)).add(b.mul(Math.sin(ang)));
-            V base = tip.add(r.mul(0.13)).add(dir.mul(0.08));
+            V base = tip.add(r.mul(0.105)).add(dir.mul(0.045));
             // Kapaliyken sivri bir uc, acikken dort parmak
             V knuckle = base.add(dir.mul(0.30)).add(r.mul(0.04 + 0.24 * open));
             V end = knuckle.add(dir.mul(0.34)).add(r.mul(-0.16 + 0.22 * open));
