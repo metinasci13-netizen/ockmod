@@ -10,6 +10,7 @@ public final class Tentacle {
     private final V[] vel = new V[N];
     public V tip = V.ZERO, tipVel = V.ZERO, facing = V.UP, prevFacing = V.UP;
     /** 0 = kiskac kapali, 1 = tam acik */
+    public double blade, prevBlade;
     public double open = 0.4, prevOpen = 0.4;
     private boolean ready;
 
