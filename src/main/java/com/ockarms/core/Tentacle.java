@@ -58,16 +58,30 @@ public final class Tentacle {
             pos[i] = solved[i];
         }
         tip = pos[N - 1];
-        // Bloklarin icinden gecme: yuzeye carpan noktayi disari it
-        for (int i = 1; i < N - 1; i++) {
-            Terrain.Hit h = world.ray(pos[i - 1], pos[i]);
-            if (h != null) {
-                pos[i] = h.pos().add(h.normal().mul(0.11));
-                vel[i] = vel[i].sub(h.normal().mul(Math.min(0, vel[i].dot(h.normal()))));
+        // Resolve swept movement and segment clearance, including the claw endpoint.
+        for (int pass=0;pass<3;pass++) {
+            for (int i=1;i<N;i++) {
+                if (pass==0) {
+                    Terrain.Hit swept=world.ray(prev[i],pos[i]);
+                    if (swept!=null) pos[i]=swept.pos().add(swept.normal().mul(i==N-1?.22:.19));
+                }
+                Terrain.Hit h=world.ray(pos[i-1],pos[i]);
+                if (h!=null) {
+                    V safe=h.pos().add(h.normal().mul(i==N-1?.22:.19));
+                    pos[i]=safe;
+                    vel[i]=V.ZERO;
+                }
+                if (i<N-1) {
+                    V[] offsets={new V(.15,0,0),new V(-.15,0,0),new V(0,.15,0),new V(0,-.15,0),new V(0,0,.15),new V(0,0,-.15)};
+                    for (V offset:offsets) {
+                        Terrain.Hit edge=world.ray(pos[i],pos[i].add(offset));
+                        if(edge!=null) pos[i]=edge.pos().add(edge.normal().mul(.19));
+                    }
+                }
             }
         }
-        pos[0] = root;
-        pos[N - 1] = tip;
+        pos[0]=root;
+        tip=pos[N-1];
         facing = facing.lerp(tip.sub(pos[N - 4]).norm(), 0.5).norm();
         open += (wantOpen - open) * 0.24;
     }
