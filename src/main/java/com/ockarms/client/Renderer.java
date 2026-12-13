@@ -131,7 +131,16 @@ public final class Renderer {
             }
             travelled += len;
         }
-        claw(mc, t, pt, c[n - 1]);
+        // Fixed wrist socket follows the actual rendered end of the arm.
+        V tip = s[s.length - 1];
+        V tangent = tip.sub(s[s.length - 2]).norm();
+        V wrist = tip.sub(tangent.mul(0.23));
+        light = lightAt(mc, tip);
+        beam(wrist, tip.add(tangent.mul(0.045)), 0.115, 0.145, 105, 110, 120);
+        // A short universal joint overlaps both the arm and independently rotating claw.
+        V facing = t.prevFacing.lerp(t.facing, pt).norm();
+        beam(tip.sub(facing.mul(0.16)), tip.add(facing.mul(0.045)), 0.145, 0.15, 105, 110, 120);
+        claw(mc, t, pt, tip);
         cameraEye = null;
     }
 
