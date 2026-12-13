@@ -108,10 +108,10 @@ public final class Rig {
         }
         boolean quiet = reactionKind==0 && in.deployed && extend>.95 && !in.walk && speed<.045 && in.hold==null && in.strike==null && in.zip==null && in.point==null && in.throwAge<0 && in.releaseAge<0 && (lastLook==null || lastLook.dot(in.look.norm())>.985);
         lastLook=in.look.norm();
-        if(!quiet) { idleArm=-1; idlePartner=-1; idleWait=24; }
+        if(!quiet) { idleArm=-1; idlePartner=-1; idleWait=100; }
         else if(idleArm>=0) {
             if(++idleAge>=idleDuration || (in.bladeMask&((1<<idleArm)|(idlePartner>=0?1<<idlePartner:0)))!=0) {
-                idleArm=-1; idlePartner=-1; idleWait=20+idleRandom.nextInt(35);
+                idleArm=-1; idlePartner=-1; idleWait=100+idleRandom.nextInt(140);
             }
         } else if(--idleWait<=0) {
             idleArm=idleRandom.nextInt(4);
@@ -224,9 +224,9 @@ public final class Rig {
             } else {
                 // Bos durus: yilan gibi salinim, ust kollar omuzdan ileri bakar
                 double p = age * 0.07 + i * 1.9;
-                double wx = Math.sin(p) * 0.28 + Math.sin(p * 2.3 + i) * 0.10;
+                double wx = Math.sin(p*.35) * 0.045 + Math.sin(p*.7 + i) * 0.015;
                 double wy = Math.cos(p * 0.8 + i) * 0.22;
-                double wz = Math.sin(p * 0.6 + 2 * i) * 0.20;
+                double wz = Math.sin(p * 0.22 + 2 * i) * 0.035;
                 if (upper) {
                     V aim = in.look.norm();
                     target = root.add(right.mul(side * (2.0 + wx))).add(V.UP.mul((in.walk && !climbing ? 1.8 : 0.35) + wy)).add(aim.mul((in.walk && !climbing ? 1.2 : 2.3) + wz));
@@ -421,8 +421,13 @@ public final class Rig {
                     }
                     case 2 -> {
                         active=i==2 || (in.walk && i==0);
-                        pose=focus.sub(toward.mul(.85)).add(right.mul(side*.55)).add(V.UP.mul(.65+.15*Math.sin(reactionAge*.15)));
-                        gesture=.25+.35*Math.sin(reactionAge*.12)*Math.sin(reactionAge*.12);
+                        double u=Math.min(1,reactionAge/64.0);
+                        double sweep=idleRamp(u,.22,.65);
+                        V lateral=toward.cross(V.UP).norm();
+                        double angle=(-.85+1.7*sweep)*side;
+                        pose=focus.sub(toward.mul(1.05*Math.cos(angle))).add(lateral.mul(1.05*Math.sin(angle))).add(V.UP.mul(.45+.35*idlePulse(u,.2,.75)));
+                        blend=idleRamp(u,0,.22)*(1-idleRamp(u,.76,1))*reactionWeight;
+                        gesture=.25+.22*idlePulse(u,.3,.65);
                     }
                     case 4 -> {
                         pose=chest.add(fwd.mul(upper?-.8:2.6)).add(right.mul(side*1.8)).add(V.UP.mul(upper?1.8:-2.0));
@@ -445,7 +450,7 @@ public final class Rig {
                 }
                 if(active && world.ray(root,pose)==null && world.ray(target,pose)==null) {
                     target=target.lerp(pose,blend);
-                    idleFacing=focus.sub(target).norm(); idleBlend=blend; bodyGesture=.85*blend;
+                    idleFacing=focus.sub(target).norm(); idleBlend=blend; bodyGesture=(reactionKind==2?.45:.12)*blend;
                     out=out.add(right.mul(side*.7*blend)).norm();
                     if((in.manualMask&(1<<i))==0) open=open+(gesture-open)*blend;
                     if(arm.blade>.1) open=Math.max(open,.65);
@@ -457,7 +462,7 @@ public final class Rig {
                 open *= ease;
             }
             arm.update(root, out, target, bend, snap, open, carry, world);
-            if(idleFacing!=null && idleBlend>.01) arm.expressiveCurl(idleFacing,right.mul(side),(reactionKind!=0?reactionAge:idleAge)*.13+i*.8,idleBlend*(.65+bodyGesture*.9),world);
+            if(idleFacing!=null && idleBlend>.01) arm.expressiveCurl(idleFacing,right.mul(side),(reactionKind!=0?Math.min(reactionAge,24)*.035:idleAge*.065)+i*.8,idleBlend*(reactionKind!=0?.22+bodyGesture*.5:.45+bodyGesture*.65),world);
             if(idleFacing!=null) arm.facing=arm.facing.lerp(idleFacing,idleBlend*.8).norm();
             if (holding && (in.grabAge < 0 || in.grabAge >= 3) && in.throwAge < 0) {
                 arm.facing = arm.facing.lerp(in.hold.sub(arm.tip).norm(), 0.65).norm();
