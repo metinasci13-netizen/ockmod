@@ -337,11 +337,15 @@ public final class ClientLogic {
                     nearest=mob; best=dist; priority=rank; in.reaction=kind;
                 }
             }
-            if(nearest!=null) in.reactionTarget=v(nearest.position().add(0,nearest.getBbHeight()*.65,0));
+            if(nearest!=null) {
+                in.reactionTarget=v(nearest.position().add(0,nearest.getBbHeight()*.65,0));
+                in.reactionThreat=nearest instanceof net.minecraft.world.entity.monster.Enemy || nearest.getTarget()==p;
+            }
             Vec3 eye=p.getEyePosition(), flat=Vec3.directionFromRotation(0,p.getYRot());
             if(p.hurtTime>=8) {
-                in.reaction=6;
+                in.reaction=6; in.reactionThreat=true;
                 if(p.getLastHurtByMob()!=null) in.reactionTarget=v(p.getLastHurtByMob().getEyePosition());
+                if(in.reactionTarget==null) in.reactionTarget=v(eye.add(flat.scale(-3)));
             } else if(p.isOnFire() || p.level().getBlockState(p.blockPosition().below()).is(net.minecraft.world.level.block.Blocks.MAGMA_BLOCK)) {
                 in.reaction=8; in.reactionTarget=v(p.position());
             } else if(in.reaction==0 && p.onGround() && p.level().clip(new ClipContext(eye.add(flat.scale(2)),eye.add(flat.scale(2)).add(0,-5,0),ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p)).getType()==HitResult.Type.MISS) {
