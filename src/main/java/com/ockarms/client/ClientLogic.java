@@ -36,6 +36,7 @@ public final class ClientLogic {
         int flashTicks, blastTicks, arrowTicks, arrowId=-1, arrowStyle; V blastAt, arrowAt;
         final java.util.Map<Integer,V> pendingTnt=new java.util.HashMap<>(); V flashAt; int flashId=-1;
         boolean deployed, walk, ticked, wasThreat;
+        int emergency;
         int clawSoundCooldown, stepSoundCooldown;
         Vec3 point;
         Vec3 zip;
@@ -60,7 +61,10 @@ public final class ClientLogic {
     public static void receive(Net.State s) {
         Visual v = VISUALS.computeIfAbsent(s.player(), k -> new Visual());
         LocalPlayer me = Minecraft.getInstance().player;
-        if (me == null || me.getId() != s.player()) {
+        boolean rescueChange=v.emergency!=s.emergency();
+        v.emergency=s.emergency();
+        if(me!=null && me.getId()==s.player() && rescueChange) {deployed=s.deployed();walk=s.walk();zip=s.zip();}
+        if (me == null || me.getId() != s.player() || rescueChange) {
             v.deployed = s.deployed();
             v.walk = s.walk();
             v.zip = s.zip();
@@ -214,6 +218,12 @@ public final class ClientLogic {
     public static void move(TickEvent.PlayerTickEvent e) {
         if (e.phase != TickEvent.Phase.START || !(e.player instanceof LocalPlayer p)) return;
         if (!HarnessItem.wearing(p) || p.isPassenger() || p.getAbilities().flying || p.isSpectator()) { wallHoldY = Double.NaN; return; }
+        Visual rescue=VISUALS.get(p.getId());
+        if(rescue!=null && rescue.emergency==2 && p.isEyeInFluid(net.minecraft.tags.FluidTags.WATER)) {
+            Vec3 velocity=p.getDeltaMovement();
+            p.setDeltaMovement(velocity.x,Math.max(velocity.y,.28),velocity.z);
+            return;
+        }
         if (zip != null) {
             wallHoldY = Double.NaN;
             Vec3 to = zip.subtract(p.position().add(0, 1, 0));
@@ -393,6 +403,9 @@ public final class ClientLogic {
             }
             if(vis.arrowTicks>0) {in.reaction=10;in.reactionTarget=vis.arrowAt;in.reactionThreat=false;in.parryAge=12-vis.arrowTicks;in.parryStyle=vis.arrowStyle;}
 
+        }
+        if(in.deployed && vis.emergency!=0 && in.reaction!=10 && in.hold==null && in.strike==null && in.zip==null && in.point==null) {
+            in.reaction=vis.emergency==2?14:13; in.reactionTarget=v(p.getEyePosition().add(vis.emergency==2?new Vec3(0,5,0):p.getLookAngle().scale(3))); in.reactionThreat=vis.emergency==1;
         }
         if(in.reaction==2 && in.reactionTarget!=null) {
             if(vis.inspecting==null) {
