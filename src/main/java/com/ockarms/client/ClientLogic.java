@@ -33,7 +33,8 @@ public final class ClientLogic {
         java.util.UUID inspecting;
         int inspectTicks, inspectCooldown;
         final java.util.Set<net.minecraft.world.entity.EntityType<?>> fought=new java.util.HashSet<>();
-        int flashTicks; V flashAt; int flashId=-1;
+        int flashTicks, blastTicks, arrowTicks, arrowId=-1, arrowStyle; V blastAt, arrowAt;
+        final java.util.Map<Integer,V> pendingTnt=new java.util.HashMap<>(); V flashAt; int flashId=-1;
         boolean deployed, walk, ticked, wasThreat;
         int clawSoundCooldown, stepSoundCooldown;
         Vec3 point;
@@ -328,6 +329,7 @@ public final class ClientLogic {
         in.releaseTarget = vis.lastHold == null ? null : v(vis.lastHold);
         in.releaseRadius = vis.lastRadius;
 
+        if(p.getLastHurtMob() instanceof net.minecraft.world.entity.Mob mob) vis.fought.add(mob.getType());
         if(target instanceof net.minecraft.world.entity.Mob && vis.strikeAge>=0) vis.fought.add(target.getType());
         if(p.hurtTime>=8 && p.getLastHurtByMob()!=null) vis.fought.add(p.getLastHurtByMob().getType());
         if(in.deployed && in.zip==null && in.hold==null && in.strike==null && in.point==null) {
@@ -371,17 +373,26 @@ public final class ClientLogic {
                 if(bolt.getId()!=vis.flashId) {vis.flashId=bolt.getId();vis.flashTicks=22;vis.flashAt=v(bolt.position());}
             }
             if(vis.flashTicks>0) {in.reaction=12;in.reactionTarget=vis.flashAt;in.reactionThreat=false;}
-            for(net.minecraft.world.entity.item.PrimedTnt tnt:p.level().getEntitiesOfClass(net.minecraft.world.entity.item.PrimedTnt.class,p.getBoundingBox().inflate(8))) {
-                in.reaction=11;in.reactionTarget=v(tnt.position());in.reactionThreat=false;break;
+            if(vis.blastTicks>0) vis.blastTicks--;
+            for(var entry:vis.pendingTnt.entrySet()) {
+                if(p.level().getEntity(entry.getKey())==null) {vis.blastAt=entry.getValue();vis.blastTicks=30;}
             }
-            for(net.minecraft.world.entity.projectile.AbstractArrow arrow:p.level().getEntitiesOfClass(net.minecraft.world.entity.projectile.AbstractArrow.class,p.getBoundingBox().inflate(9))) {
+            vis.pendingTnt.clear();
+            for(var tnt:p.level().getEntitiesOfClass(net.minecraft.world.entity.item.PrimedTnt.class,p.getBoundingBox().inflate(12))) {
+                if(tnt.getFuse()<=3) vis.pendingTnt.put(tnt.getId(),v(tnt.position()));
+            }
+            if(vis.blastTicks>0) {in.reaction=11;in.reactionTarget=vis.blastAt;in.reactionThreat=false;}
+            if(vis.arrowTicks>0) vis.arrowTicks--;
+            for(var arrow:p.level().getEntitiesOfClass(net.minecraft.world.entity.projectile.AbstractArrow.class,p.getBoundingBox().inflate(12))) {
                 Vec3 velocity=arrow.getDeltaMovement(), delta=p.getBoundingBox().getCenter().subtract(arrow.position());
-                if(arrow.getOwner()==p || velocity.lengthSqr()<.15) continue;
+                if(arrow.getOwner()==p || velocity.lengthSqr()<.04) continue;
                 double time=delta.dot(velocity)/velocity.lengthSqr();
-                if(time>0 && time<12 && delta.subtract(velocity.scale(time)).lengthSqr()<1.5) {
-                    in.reaction=10;in.reactionTarget=v(arrow.position());in.reactionThreat=false;break;
+                if(time>0 && time<16 && delta.subtract(velocity.scale(time)).lengthSqr()<1.8 && arrow.getId()!=vis.arrowId) {
+                    vis.arrowId=arrow.getId();vis.arrowStyle++;vis.arrowTicks=12;vis.arrowAt=v(arrow.position());break;
                 }
             }
+            if(vis.arrowTicks>0) {in.reaction=10;in.reactionTarget=vis.arrowAt;in.reactionThreat=false;in.parryAge=12-vis.arrowTicks;in.parryStyle=vis.arrowStyle;}
+
         }
         if(in.reaction==2 && in.reactionTarget!=null) {
             if(vis.inspecting==null) {
