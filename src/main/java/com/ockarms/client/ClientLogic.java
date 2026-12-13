@@ -37,7 +37,7 @@ public final class ClientLogic {
         int grabAge = -1, releaseAge = -1;
         double lastRadius = 0.5;
         boolean emptyGrab;
-        int clawMask, manualMask, bladeMask, strikeArm, strikeMode;
+        int clawMask, manualMask, bladeMask, strikeArm, strikeMode, holdMask, attackMask;
     }
 
     static final Map<Integer, Visual> VISUALS = new HashMap<>();
@@ -64,7 +64,7 @@ public final class ClientLogic {
         }
         v.clawMask=s.clawMask(); v.manualMask=s.manualMask(); v.bladeMask=s.bladeMask();
         v.held = s.held();
-        v.strike = s.strike(); v.strikeArm=s.strikeArm(); v.strikeMode=s.strikeMode();
+        v.strike = s.strike(); v.strikeArm=s.strikeArm(); v.strikeMode=s.strikeMode(); v.holdMask=s.holdMask(); v.attackMask=s.attackMask();
         v.emptyTarget = s.emptyTarget(); v.emptyGrab = s.emptyGrab();
         if (s.strikeSeq() != v.strikeSeq) { v.strikeSeq = s.strikeSeq(); v.strikeAge = 0; }
         if (s.throwSeq() != v.throwSeq) { v.throwSeq = s.throwSeq(); v.throwAge = 0; }
@@ -137,9 +137,9 @@ public final class ClientLogic {
         boolean deployKey = false, zipKey = false;
         while (ClientSetup.WALK.consumeClick()) deployKey = true;
         while (ClientSetup.ZIP.consumeClick()) zipKey = true;
-        while (ClientSetup.GRAB.consumeClick()) if (worn && deployed) Net.toServer(new Net.Action(Net.GRAB));
+        while (ClientSetup.GRAB.consumeClick()) if (worn && deployed) Net.toServer(new Net.Action(30+selectedArm));
         while (ClientSetup.THROW.consumeClick()) if (worn && deployed) Net.toServer(new Net.Action(Net.THROW));
-        while (ClientSetup.STRIKE.consumeClick()) if (worn && deployed) Net.toServer(new Net.Action((p.isShiftKeyDown()?24:20)+selectedArm));
+        while (ClientSetup.STRIKE.consumeClick()) if (worn && deployed) Net.toServer(new Net.Action(Net.STRIKE));
 
         // Cift bosluk: 7 tik icinde iki basis
         boolean jumpDown = Minecraft.getInstance().screen == null && Minecraft.getInstance().options.keyJump.isDown();
@@ -313,7 +313,7 @@ public final class ClientLogic {
         if (target == null && vis.emptyTarget != null) in.strike = v(vis.emptyTarget);
         in.emptyGrab = vis.emptyGrab;
         in.strikeAge = vis.strikeAge;
-        in.strikeArm = vis.strikeArm; in.strikeMode=vis.strikeMode;
+        in.strikeArm = vis.strikeArm; in.strikeMode=vis.strikeMode; in.holdMask=vis.holdMask; in.attackMask=vis.attackMask;
         in.throwAge = vis.throwAge;
         in.grabAge = vis.grabAge; in.releaseAge = vis.releaseAge;
         in.releaseTarget = vis.lastHold == null ? null : v(vis.lastHold);
