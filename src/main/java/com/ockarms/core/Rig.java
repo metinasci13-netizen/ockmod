@@ -8,7 +8,7 @@ public final class Rig {
     public static final class In {
         public V pos = V.ZERO, vel = V.ZERO, forward = new V(0, 0, 1), look = new V(0, 0, 1);
         public boolean walk, deployed;
-        public int clawMask, manualMask, bladeMask;
+        public int clawMask, manualMask, bladeMask, holdMask, attackMask;
         public V viewEye;
         /** B tusu: ust sag dokunacin elle yonlendirildigi nokta */
         public V point;
@@ -78,11 +78,11 @@ public final class Rig {
             V root = root(in.pos, fwd, i);
             V out = right.mul(side * 0.8).add(V.UP.mul(upper ? 0.7 : -0.15)).sub(fwd.mul(0.6)).norm();
 
-            boolean striking = in.strike != null && in.strikeAge >= 0 && in.strikeAge < STRIKE_TICKS && i == in.strikeArm;
-            boolean holding = in.hold != null && upper && (i == 1 || in.holdRadius > 0.55);
+            boolean striking = in.strike != null && in.strikeAge >= 0 && in.strikeAge < STRIKE_TICKS && (in.attackMask&(1<<i))!=0;
+            boolean holding = in.hold != null && (in.holdMask&(1<<i))!=0;
             boolean zipping = in.zip != null && upper;
             boolean airborneLeap = in.leapAge >= 8 && in.leapAge < 21;
-            boolean releasing = upper && in.releaseTarget != null && in.releaseAge >= 0 && in.releaseAge < 9 && (i == 1 || in.releaseRadius > 0.55) && in.throwAge < 0;
+            boolean releasing = (in.holdMask&(1<<i))!=0 && in.releaseTarget != null && in.releaseAge >= 0 && in.releaseAge < 9 && in.throwAge < 0;
             arm.prevBlade=arm.blade;
             boolean bladeAllowed=in.deployed && !holding && !zipping && !(in.walk && (!upper || climbing));
             arm.blade+=((bladeAllowed && (in.bladeMask&(1<<i))!=0?1:0)-arm.blade)*.4;
@@ -105,19 +105,19 @@ public final class Rig {
             V target, bend = V.UP;
             double snap = 0.25, open;
             if (striking) {
-                int a = in.strikeAge - (in.strikeMode==2?3:0);
+                int a = in.strikeAge - (in.strikeMode>=2?3:0);
                 V dir = in.strike.sub(root).norm();
                 if (a < 4) {            // geri cekil
-                    target = root.sub(dir.mul(in.strikeMode==2?2.4:1.2)).add(right.mul(side * 1.4)).add(V.UP.mul(0.8));
+                    target = root.sub(dir.mul(in.strikeMode>=2?2.4:1.2)).add(right.mul(side * (in.strikeMode==1?3.2:1.4))).add(V.UP.mul(in.strikeMode==3?3.5:0.8));
                     snap = 0.5; open = 1;
                 } else if (a < 8) {     // ileri firla
-                    target = in.strike.sub(dir.mul(in.strikeMode==1?.65:.15));
+                    target = in.strike.sub(dir.mul(arm.blade>.5?.65:.15)).add(right.mul(Integer.bitCount(in.attackMask)>1?side*.35:0));
                     snap = in.strikeMode==1?1:0.95; open = in.emptyGrab ? (a < 6 ? 1 : 0.1) : (a < 6 ? 1 : 0);
                 } else {                // toparlan
                     target = root.add(dir.mul(2.0)).add(out.mul(1.0));
                     open = 0.3;
                 }
-                if(in.strikeMode==1) open=.65;
+                if(arm.blade>.5) open=.65;
                 bend = dir.mul(-1);
             } else if (holding) {
                 V toward = in.hold.sub(chest).norm();
