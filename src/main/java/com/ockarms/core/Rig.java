@@ -8,6 +8,7 @@ public final class Rig {
     public static final class In {
         public V pos = V.ZERO, vel = V.ZERO, forward = new V(0, 0, 1), look = new V(0, 0, 1);
         public boolean walk, deployed;
+        public int clawMask, manualMask, bladeMask;
         public V viewEye;
         /** B tusu: ust sag dokunacin elle yonlendirildigi nokta */
         public V point;
@@ -82,6 +83,9 @@ public final class Rig {
             boolean zipping = in.zip != null && upper;
             boolean airborneLeap = in.leapAge >= 8 && in.leapAge < 21;
             boolean releasing = upper && in.releaseTarget != null && in.releaseAge >= 0 && in.releaseAge < 9 && (i == 1 || in.releaseRadius > 0.55) && in.throwAge < 0;
+            arm.prevBlade=arm.blade;
+            boolean bladeAllowed=in.deployed && !holding && !zipping && !(in.walk && (!upper || climbing));
+            arm.blade+=((bladeAllowed && (in.bladeMask&(1<<i))!=0?1:0)-arm.blade)*.4;
             boolean walker = !releasing && !airborneLeap && in.walk && (!upper || climbing) && extend > 0.6 && !striking && !holding && !zipping ;
 
             if (walker) {
@@ -170,10 +174,16 @@ public final class Rig {
                 } else {
                     target = root.add(right.mul(side * (2.1 + wx))).add(V.UP.mul(-0.7 + wy)).add(fwd.mul(0.6 + wz));
                     bend = right.mul(side).add(V.UP).norm();
+                    if(!in.walk && in.viewEye!=null) {
+                        V aim=in.look.norm(), cr=aim.cross(V.UP).norm(), cu=cr.cross(aim).norm();
+                        target=in.viewEye.add(aim.mul(3)).add(cr.mul(side*(1.65+wx*.25))).sub(cu.mul(.95+wy*.25));
+                        bend=aim.mul(-1);
+                    }
                 }
                 // Hizlaninca arkaya suzulur
-                if (!upper || in.viewEye == null) target = target.sub(in.vel.mul(1.2));
-                open = Math.sin(age * 0.11 + i * 2.6) > 0.93 ? 1.0 : 0.3;
+                if (in.viewEye == null || (!upper && in.walk)) target = target.sub(in.vel.mul(1.2));
+                open = (in.manualMask&(1<<i))!=0 ? ((in.clawMask&(1<<i))!=0?1:0) : 0.3;
+                if(arm.blade>.1) open=Math.max(open,.65);
             }
             if (ease < 1) {
                 target = root.add(out.mul(0.2)).lerp(target, ease);
