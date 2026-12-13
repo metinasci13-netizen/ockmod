@@ -437,8 +437,8 @@ public final class Rig {
                         gesture=.95;blend=Math.min(1,reactionAge*.18);
                     }
                     case 14 -> {
-                        double stroke=Math.sin(reactionAge*.27+(i%2)*Math.PI);
-                        pose=chest.add(right.mul(side*(2.0+.6*stroke))).add(V.UP.mul((upper?1.4:-1.0)+stroke*1.3)).sub(fwd.mul(.7));
+                        double stroke=Math.sin(reactionAge*.48+(i%2)*Math.PI);
+                        pose=chest.add(right.mul(side*(2.8+1.1*stroke))).add(V.UP.mul((upper?1.4:-1.0)+stroke*2.0)).sub(fwd.mul(.7));
                         gesture=.65;blend=Math.min(1,reactionAge*.18);
                     }
                     case 9 -> {
