@@ -34,6 +34,8 @@ public final class ClientLogic {
         Vec3 zip;
         int held = -1, strike = -1, strikeSeq, throwSeq, strikeAge = -1, throwAge = -1;
         Vec3 lastHold, emptyTarget;
+        int grabAge = -1, releaseAge = -1;
+        double lastRadius = 0.5;
         boolean emptyGrab;
     }
 
@@ -54,6 +56,10 @@ public final class ClientLogic {
             v.deployed = s.deployed();
             v.walk = s.walk();
             v.zip = s.zip();
+        }
+        if (v.held != s.held()) {
+            if (s.held() >= 0) { v.grabAge = 0; v.releaseAge = -1; }
+            else { v.releaseAge = 0; v.grabAge = -1; }
         }
         v.held = s.held();
         v.strike = s.strike();
@@ -284,6 +290,7 @@ public final class ClientLogic {
         if (held != null) {
             vis.lastHold = held.position().add(0, held.getBbHeight() * 0.5, 0);
             in.holdRadius = held.getBbWidth() * 0.5;
+            vis.lastRadius = in.holdRadius;
         }
         if (held != null || (vis.throwAge >= 0 && vis.throwAge < 5 && vis.lastHold != null)) in.hold = v(vis.lastHold);
         Entity target = vis.strike < 0 ? null : p.level().getEntity(vis.strike);
@@ -293,9 +300,14 @@ public final class ClientLogic {
         in.strikeAge = vis.strikeAge;
         in.strikeArm = vis.strikeSeq % 2;
         in.throwAge = vis.throwAge;
+        in.grabAge = vis.grabAge; in.releaseAge = vis.releaseAge;
+        in.releaseTarget = vis.lastHold == null ? null : v(vis.lastHold);
+        in.releaseRadius = vis.lastRadius;
 
         vis.rig.tick(in, terrain(p));
         vis.ticked = true;
+        if (vis.grabAge >= 0 && ++vis.grabAge >= 9) vis.grabAge = -1;
+        if (vis.releaseAge >= 0 && ++vis.releaseAge >= 9) vis.releaseAge = -1;
         if (vis.strikeAge >= 0 && ++vis.strikeAge >= Rig.STRIKE_TICKS) vis.strikeAge = -1;
         if (vis.throwAge >= 0 && ++vis.throwAge >= Rig.THROW_TICKS) vis.throwAge = -1;
 
