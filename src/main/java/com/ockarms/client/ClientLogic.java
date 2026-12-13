@@ -375,6 +375,26 @@ public final class ClientLogic {
         }
         vis.rig.tick(in, terrain(p));
         vis.ticked = true;
+        int speaker=vis.rig.voiceArm;
+        if(speaker>=0 && speaker<4) {
+            V at=vis.rig.arms[speaker].tip;
+            float pitch=new float[]{.75f,.95f,1.65f,1.15f}[speaker];
+            int mood=vis.rig.voiceMood;
+            p.level().playLocalSound(at.x(),at.y(),at.z(),
+                mood==2?SoundEvents.PISTON_EXTEND:SoundEvents.COPPER_HIT,
+                SoundSource.PLAYERS,mood==2?.22f:.12f,pitch,false);
+            p.level().playLocalSound(at.x(),at.y(),at.z(),
+                mood==2?SoundEvents.IRON_GOLEM_HURT:SoundEvents.COMPARATOR_CLICK,
+                SoundSource.PLAYERS,mood==2?.09f:.10f,Math.min(2f,pitch*1.15f),false);
+        }
+        if(in.deployed && vis.rig.extend>.95) for(int i=0;i<4;i++) {
+            com.ockarms.core.Tentacle arm=vis.rig.arms[i];
+            if(arm.prevBlade<.5 && arm.blade>=.5 || arm.prevBlade>=.5 && arm.blade<.5) {
+                V at=arm.tip;
+                p.level().playLocalSound(at.x(),at.y(),at.z(),arm.blade>=.5?SoundEvents.PISTON_EXTEND:SoundEvents.PISTON_CONTRACT,
+                    SoundSource.PLAYERS,.10f,1.45f+i*.12f,false);
+            }
+        }
         if (vis.grabAge >= 0 && ++vis.grabAge >= 9) vis.grabAge = -1;
         if (vis.releaseAge >= 0 && ++vis.releaseAge >= 9) vis.releaseAge = -1;
         if (vis.strikeAge >= 0 && ++vis.strikeAge >= Rig.STRIKE_TICKS) vis.strikeAge = -1;
