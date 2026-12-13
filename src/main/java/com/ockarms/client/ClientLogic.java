@@ -65,7 +65,7 @@ public final class ClientLogic {
         boolean rescueChange=v.emergency!=s.emergency();
         v.emergency=s.emergency();
         if(rescueChange) {v.rescueGoal=null;v.rescuePlanTick=0;}
-        if(me!=null && me.getId()==s.player() && rescueChange) {deployed=s.deployed();walk=s.walk();zip=s.zip();}
+        if(me!=null && me.getId()==s.player() && (rescueChange || s.emergency()!=0)) {deployed=s.deployed();walk=s.walk();zip=s.zip();}
         if (me == null || me.getId() != s.player() || rescueChange) {
             v.deployed = s.deployed();
             v.walk = s.walk();
@@ -212,7 +212,7 @@ public final class ClientLogic {
                 ? p.pick(8, 1f, false).getLocation() : null;
         boolean changed = deployed != oldDeployed || walk != oldWalk || zip != oldZip;
         // Arada bir tekrar gonder: kosum yeni takildiysa sunucu da bilsin
-        if (worn && (changed || p.tickCount % 40 == 0)) Net.toServer(new Net.Move(deployed, walk, zip));
+        if (worn && (me.emergency==0 || deployKey) && (changed || p.tickCount % 40 == 0)) Net.toServer(new Net.Move(deployed, walk, zip));
     }
 
     /** Hareket: oyuncunun hizi istemcide belirlenir. */
@@ -234,10 +234,11 @@ public final class ClientLogic {
             if(p.isInWater()) {p.setDeltaMovement(travel.x,.35,travel.z);return;}
             boolean supported=p.onGround() || rescue.rig.supported(v(p.position()),v(Vec3.directionFromRotation(0,p.yBodyRot)),terrain(p))>0;
             if(supported && rescue.rescueGoal!=null) {
-                double vy=Math.max(-.35,Math.min(.65,(delta.y+2.0)*.25));
+                double vy=Math.max(-.35,Math.min(.75,(delta.y+5.5)*.25));
                 p.setDeltaMovement(p.getDeltaMovement().lerp(new Vec3(travel.x,vy,travel.z),.65));return;
             }
             if(rescue.rescueGoal!=null) {p.setDeltaMovement(travel.x,p.getDeltaMovement().y,travel.z);return;}
+            if(supported) {var floor=p.level().clip(new ClipContext(p.position().add(0,.5,0),p.position().add(0,-10,0),ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p)); if(floor.getType()==HitResult.Type.BLOCK) {p.setDeltaMovement(0,Math.max(-.3,Math.min(.65,(floor.getLocation().y+6-p.getY())*.25)),0);return;}}
         }
         if (zip != null) {
             wallHoldY = Double.NaN;
@@ -333,7 +334,7 @@ public final class ClientLogic {
             if(p.level().clip(new ClipContext(p.getEyePosition(),mid,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p)).getType()!=HitResult.Type.MISS) continue;
             double safety=16;
             for(var mob:threats) safety=Math.min(safety,mob.position().distanceTo(at));
-            double score=safety*2+Math.max(-3,Math.min(5,at.y-origin.y))*1.8-radius*.35;
+            double score=safety*3+Math.max(-5,Math.min(7,at.y-origin.y))*4-radius*.35;
             if(score>bestScore) {bestScore=score;best=at;}
         }
         return best;
@@ -441,7 +442,7 @@ public final class ClientLogic {
             if(vis.arrowTicks>0) {in.reaction=10;in.reactionTarget=vis.arrowAt;in.reactionThreat=false;in.parryAge=12-vis.arrowTicks;in.parryStyle=vis.arrowStyle;}
 
         }
-        if(in.deployed && vis.emergency!=0 && in.reaction!=10 && in.hold==null && in.strike==null && in.zip==null && in.point==null) {
+        if(in.deployed && vis.emergency!=0 && (vis.emergency==2 || in.reaction!=10) && in.hold==null && in.strike==null && in.zip==null && in.point==null) {
             in.reaction=vis.emergency==2?14:13; in.reactionTarget=v(p.getEyePosition().add(vis.emergency==2?new Vec3(0,5,0):p.getLookAngle().scale(3))); in.reactionThreat=vis.emergency==1;
         }
         if(in.reaction==2 && in.reactionTarget!=null) {
