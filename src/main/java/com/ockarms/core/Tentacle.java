@@ -86,6 +86,43 @@ public final class Tentacle {
         facing = facing.lerp(tip.sub(pos[N - 4]).norm(), 0.5).norm();
         open += (wantOpen - open) * 0.24;
     }
+    /** Single persistent climbing chain; endpoints are constrained throughout relaxation. */
+    public void updateClimbing(V root,V target,V normal,double wantOpen,Terrain world) {
+        if(root.dist(target)>Rig.REACH) target=root.add(target.sub(root).norm().mul(Rig.REACH));
+        if(!ready || root.dist(pos[0])>12) reset(root,target);
+        V oldRoot=pos[0], oldTip=pos[N-1];
+        for(int i=0;i<N;i++) prev[i]=pos[i];
+        prevOpen=open;prevFacing=facing;
+        V delta=target.sub(root);
+        double distance=delta.len();
+        V direction=delta.norm();
+        V bend=normal.sub(direction.mul(normal.dot(direction)));
+        double amplitude=Math.min(.85,distance*.19);
+        pos[0]=root;pos[N-1]=target;
+        for(int i=1;i<N-1;i++) {
+            double u=i/(N-1.0);
+            V transported=prev[i].add(root.sub(oldRoot).mul(1-u)).add(target.sub(oldTip).mul(u));
+            V goal=root.lerp(target,u).add(bend.mul(amplitude*Math.sin(Math.PI*u)));
+            V next=transported.lerp(goal,.30);
+            Terrain.Hit hit=world.ray(prev[i],next);
+            pos[i]=hit==null?next:hit.pos().add(hit.normal().mul(.22));
+        }
+        for(int pass=0;pass<6;pass++) {
+            for(int k=1;k<N-1;k++) {
+                int i=pass%2==0?k:N-1-k;
+                V next=pos[i].lerp(pos[i-1].lerp(pos[i+1],.5),.28);
+                if(world.ray(pos[i],next)==null && world.ray(pos[i-1],next)==null && world.ray(next,pos[i+1])==null) pos[i]=next;
+                Terrain.Hit h=world.ray(pos[i-1],pos[i]);
+                if(h!=null) pos[i]=h.pos().add(h.normal().mul(.22));
+                h=world.ray(pos[i+1],pos[i]);
+                if(h!=null) pos[i]=h.pos().add(h.normal().mul(.22));
+            }
+        }
+        tip=target;tipVel=V.ZERO;
+        facing=facing.lerp(normal.mul(-1),.35).norm();
+        open+=(wantOpen-open)*.24;
+    }
+
     /** A planted wrist stays in world space; relax the loaded chain toward its anchor. */
     public void plantedGrip(V contact,V normal,Terrain world) {
         V anchor=contact.add(normal.mul(.48));
