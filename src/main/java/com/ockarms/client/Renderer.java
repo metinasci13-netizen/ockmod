@@ -171,6 +171,11 @@ public final class Renderer {
             beam(base, knuckle, 0.085, 0.075, 125, 125, 132);
             beam(knuckle, end, 0.075, 0.008, 180, 180, 188);
         }
+        double blade=t.prevBlade+(t.blade-t.prevBlade)*pt;
+        if(blade>.015) {
+            V start=tip.add(dir.mul(.12)), end=start.add(dir.mul(.85*blade));
+            beam(start,end,.075,.008,205,210,220);
+        }
         light = FULL_BRIGHT;
         beam(tip.add(dir.mul(0.10)), tip.add(dir.mul(0.18)), 0.07, 0.04, 255, 30, 20);
     }
