@@ -89,7 +89,7 @@ public final class Rig {
             if(++idleCount%3!=0) {
                 if(cinematicQueue.isEmpty()) {
                     java.util.ArrayList<Integer> order=new java.util.ArrayList<>();
-                    for(int k=20;k<25;k++) order.add(k);
+                    for(int k=20;k<33;k++) order.add(k);
                     java.util.Collections.shuffle(order,idleRandom);
                     cinematicQueue.addAll(order);
                 }
@@ -259,7 +259,7 @@ public final class Rig {
                             gesture=.25+.65*phase*(.65+.35*pulse);
                             if(idleKind==13&&!partner) gesture=.15+.8*lead;
                         }
-                        case 20,21,22,23,24 -> {
+                        case 20,21,22,23,24,25,26,27,28,29,30,31,32 -> {
                             int role=(i-idleArm+4)%4;
                             double h=upper?1:-1;
                             V home=eye.add(aim.mul(3.2)).add(cr.mul(side*1.7)).add(cu.mul(h*.95));
@@ -294,6 +294,54 @@ public final class Rig {
                                 curious=home.add(cr.mul(side*2.1*stretch)).add(cu.mul(h*1.2*stretch)).sub(aim.mul(1.1*stretch));
                                 idleFacing=cr.mul(side).add(cu.mul(h*.65)).norm();
                                 gesture=.2+.75*stretch; bodyGesture=stretch;
+                            } else if(idleKind==25) {
+                                double jab=idlePulse(t,role==0?.18:.42,role==0?.43:.67);
+                                double recoil=idlePulse(t,role==0?.44:.25,role==0?.72:.48);
+                                curious=home.add(cr.mul(side*(.65*recoil-.8*jab))).add(aim.mul(.65*jab)).add(cu.mul(h*.45*recoil));
+                                idleFacing=cr.mul(-side).add(cu.mul(-h*.35)).norm();
+                                gesture=.15+.8*jab; bodyGesture=Math.max(jab,recoil);
+                            } else if(idleKind==26) {
+                                double local=Math.max(0,t-role*.09);
+                                double motion=idlePulse(local,.12,.65);
+                                double angle=local*Math.PI*4;
+                                curious=home.add(cr.mul(side*.65*Math.cos(angle)*motion)).add(cu.mul(.7*Math.sin(angle)*motion)).add(aim.mul(.6*motion));
+                                idleFacing=aim.add(cu.mul(Math.sin(angle)*motion)).add(cr.mul(side*Math.cos(angle)*motion)).norm();
+                                gesture=.3+.5*motion; bodyGesture=motion;
+                            } else if(idleKind==27) {
+                                double inspect=idlePulse(t,.12,.83);
+                                V ground=eye.add(aim.mul(2.6)).add(cr.mul(side*1.5)).sub(V.UP.mul(1.25));
+                                curious=role==0?home.lerp(ground,inspect):home.add(cr.mul(side*.35*inspect));
+                                idleFacing=role==0?V.UP.mul(-1).add(aim.mul(.2*wave)).norm():ground.sub(curious).norm();
+                                gesture=.2+.5*inspect; bodyGesture=role==0?inspect:.2*inspect;
+                            } else if(idleKind==28) {
+                                double shield=idleRamp(t,.12,.32)*(1-idleRamp(t,.7,.88));
+                                curious=home.add(cr.mul(side*1.1*shield)).sub(aim.mul((upper?2.4:3.5)*shield)).add(cu.mul(h*.45*shield));
+                                idleFacing=cr.mul(side).add(aim.mul(upper?.8:-.8)).norm();
+                                gesture=.25+.65*shield; bodyGesture=shield;
+                            } else if(idleKind==29) {
+                                double defy=idlePulse(t,.2,.76);
+                                curious=home.add(cr.mul(side*(role==0?1.5:-.35)*defy)).add(aim.mul((role==0?-1.8:.45)*defy)).add(cu.mul(h*.55*defy));
+                                idleFacing=role==0?aim.mul(-1).add(cr.mul(side)).norm():speaker.sub(curious).norm();
+                                gesture=role==0?.8:.2+.4*talk; bodyGesture=defy;
+                            } else if(idleKind==30) {
+                                double orbit=idlePulse(t,.1,.88), angle=t*Math.PI*4+role*.65;
+                                curious=home.add(cr.mul(side*.85*Math.cos(angle)*orbit)).add(cu.mul(.85*Math.sin(angle)*orbit)).add(aim.mul(.55*Math.sin(angle)*orbit));
+                                idleFacing=aim.add(cr.mul(-side*Math.sin(angle)*orbit)).add(cu.mul(Math.cos(angle)*orbit)).norm();
+                                gesture=.4+.3*Math.sin(angle)*orbit; bodyGesture=orbit;
+                            } else if(idleKind==31) {
+                                double squeeze=idlePulse(t,.12+role*.04,.52+role*.04), stretch=idlePulse(t,.5,.88);
+                                curious=home.sub(aim.mul(1.1*squeeze)).add(cr.mul(side*(1.25*stretch-.35*squeeze))).add(cu.mul(h*.6*stretch));
+                                idleFacing=aim.add(cu.mul(-h*squeeze)).norm();
+                                gesture=.3*(1-squeeze)+.65*stretch; bodyGesture=Math.max(squeeze,stretch);
+                            } else if(idleKind==32) {
+                                double whisper=idlePulse(t,.13,.85);
+                                boolean conversing=i==idleArm||i==idlePartner;
+                                int other=i==idleArm?idlePartner:idleArm;
+                                V meeting=eye.add(aim.mul(2.7)).add(cr.mul(side*.8)).add(cu.mul(h*.65));
+                                V otherMeeting=eye.add(aim.mul(2.7)).add(cr.mul((other%2==0?-1:1)*.8)).add(cu.mul(other<2?.65:-.65));
+                                curious=conversing?home.lerp(meeting,whisper):home.add(cr.mul(side*.9*whisper)).sub(aim.mul(.8*whisper));
+                                idleFacing=conversing?otherMeeting.sub(curious).norm():cr.mul(side).add(aim.mul(-.5)).norm();
+                                gesture=conversing?.2+.6*talk:.15; bodyGesture=whisper*.8;
                             } else {
                                 double alert=idlePulse(t,.08+role*.08,.65+role*.08);
                                 curious=home.add(cr.mul(side*1.2*alert)).sub(aim.mul(2.1*alert)).add(cu.mul(h*.6*alert));
