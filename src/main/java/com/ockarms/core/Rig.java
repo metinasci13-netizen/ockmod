@@ -241,7 +241,7 @@ public final class Rig {
                 walk(i, f, in, world, chest, root, fwd, right, speed);
                 if (f.planted || f.stepping) {
                     V n = f.stepping ? f.normal.lerp(f.toNormal, (double) f.t / f.dur).norm() : f.normal;
-                    V walkingOut = climbing ? right.mul(side * 0.9).add(V.UP.mul(upper ? 0.95 : -0.65)).sub(fwd.mul(0.25)).norm() : right.mul(side * .85).sub(V.UP.mul(.48)).add(fwd.mul(.12)).norm();
+                    V walkingOut = climbing ? right.mul(side * 0.9).add(V.UP.mul(upper ? 0.95 : -0.65)).sub(fwd.mul(0.25)).norm() : right.mul(side).add(V.UP.mul(0.45)).add(fwd.mul(0.15)).norm();
                     double phase=f.stepping?(double)f.t/f.dur:1;
                     double claw=f.stepping?.22+.78*Math.sin(Math.PI*phase):.22;
                     double clearance=f.stepping?.22+.26*Math.cos(Math.PI*phase)*Math.cos(Math.PI*phase):.48;
@@ -663,9 +663,9 @@ public final class Rig {
         if (!climbing && !upper) {
             V horizontal = new V(in.vel.x(),0,in.vel.z());
             double pace = horizontal.len();
-            V advance = pace > 0.035 ? horizontal.norm().mul(Math.min(5.2, 2.0 + pace * 8.0)) : gaitForward.mul(-.65);
+            V advance = pace > 0.035 ? horizontal.norm().mul(Math.min(5.2, 2.0 + pace * 8.0)) : fwd.mul(-1.0);
             V gaitRight=gaitForward.cross(V.UP).norm();
-            ideal = in.pos.add(gaitRight.mul(side * (pace > .035 ? 2.0 : 1.75))).add(advance);
+            ideal = in.pos.add(gaitRight.mul(side * 2.2)).add(advance);
         }
         ideal = ideal.add(new V(0, climbing ? (upper ? 3.0 : -1.2) : 0, 0));
         if(roofTarget!=null && upper) ideal=roofTarget.add(right.mul(side*.85));
