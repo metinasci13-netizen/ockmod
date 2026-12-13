@@ -135,6 +135,7 @@ public final class ClientLogic {
         event.setCanceled(true);
     }
 
+    private static int strikeHeldTicks;
     private static void keys(LocalPlayer p) {
         boolean worn = HarnessItem.wearing(p);
         while(ClientSetup.SELECT.consumeClick()) if(worn && deployed) {
@@ -152,7 +153,10 @@ public final class ClientLogic {
         while (ClientSetup.ZIP.consumeClick()) zipKey = true;
         while (ClientSetup.GRAB.consumeClick()) if (worn && deployed) Net.toServer(new Net.Action(30+selectedArm));
         while (ClientSetup.THROW.consumeClick()) if (worn && deployed) Net.toServer(new Net.Action(Net.THROW));
-        while (ClientSetup.STRIKE.consumeClick()) if (worn && deployed) Net.toServer(new Net.Action(p.isShiftKeyDown()?5:Net.STRIKE));
+        while(ClientSetup.STRIKE.consumeClick()) {}
+        if(!worn || !deployed || Minecraft.getInstance().screen!=null) strikeHeldTicks=0;
+        else if(ClientSetup.STRIKE.isDown()) strikeHeldTicks++;
+        else if(strikeHeldTicks>0){Net.toServer(new Net.Action(p.isShiftKeyDown()?5:strikeHeldTicks>=8?6:Net.STRIKE));strikeHeldTicks=0;}
 
         // Cift bosluk: 7 tik icinde iki basis
         boolean jumpDown = Minecraft.getInstance().screen == null && Minecraft.getInstance().options.keyJump.isDown();
