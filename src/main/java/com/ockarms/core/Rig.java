@@ -10,7 +10,7 @@ public final class Rig {
         public boolean walk, deployed;
         public int clawMask, manualMask, bladeMask, holdMask, attackMask;
         public V viewEye, reactionTarget;
-        public int reaction;
+        public int reaction, parryAge, parryStyle;
         public boolean reactionThreat;
         /** B tusu: ust sag dokunacin elle yonlendirildigi nokta */
         public V point;
@@ -434,15 +434,19 @@ public final class Rig {
                     }
                     case 9 -> {
                         V lateral=toward.cross(V.UP).norm();
-                        double wind=idlePulse(t,0,.32);
-                        pose=chest.add(toward.mul(upper?3.5-2.2*wind:1.5)).add(lateral.mul(side*(upper?1.65:2.1))).add(V.UP.mul(upper?1.65+wind: -.5));
-                        gesture=upper?1:.65;
-                        blend=idleRamp(t,0,.13)*reactionWeight;
+                        double cycle=(reactionAge%52)/52.0;
+                        double wind=idlePulse(cycle,0,.45), lunge=idlePulse(cycle,.45,.85);
+                        pose=chest.add(toward.mul(upper?2.1-3.2*wind+2.3*lunge:1.2)).add(lateral.mul(side*(upper?2.2+wind:2.5))).add(V.UP.mul(upper?2.2+1.4*wind-.8*lunge:-.65));
+                        gesture=upper?.35+.65*lunge:.8;
+                        blend=Math.min(1,reactionAge*.22);
                     }
                     case 10 -> {
                         V lateral=toward.cross(V.UP).norm();
-                        pose=eye.add(toward.mul(1.6)).add(lateral.mul(side*(upper?.48:1.25))).add(V.UP.mul(upper?.25:-.8));
-                        gesture=.95;blend=Math.min(1,reactionAge*.4);
+                        int chosen=in.parryStyle%2;
+                        active=i==chosen;
+                        double u=Math.min(1,in.parryAge/11.0), sweep=-1+2*idleRamp(u,0,.65);
+                        pose=eye.add(toward.mul(1.8)).add(lateral.mul(sweep*(chosen==0?-1:1)*2.1)).add(V.UP.mul(in.parryStyle%3==0?sweep*1.5:.4));
+                        gesture=.95;blend=1;
                     }
                     case 11,12 -> {
                         double recoil=reactionKind==12?Math.max(0,1-reactionAge/18.0):idlePulse(t,0,.35);
@@ -485,7 +489,7 @@ public final class Rig {
                     out=out.add(right.mul(side*.7*blend)).norm();
                     if((in.manualMask&(1<<i))==0) open=open+(gesture-open)*blend;
                     if(arm.blade>.1) open=Math.max(open,.65);
-                    snap=reactionKind==10?.9:reactionKind==11||reactionKind==12?.65:.32;
+                    snap=reactionKind==10?1:reactionKind==11||reactionKind==12?.65:.32;
                 }
             }
             if (ease < 1) {
