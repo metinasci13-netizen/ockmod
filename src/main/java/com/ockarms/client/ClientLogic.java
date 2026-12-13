@@ -32,7 +32,8 @@ public final class ClientLogic {
         final java.util.Set<java.util.UUID> inspected = new java.util.HashSet<>();
         java.util.UUID inspecting;
         int inspectTicks, inspectCooldown;
-        boolean deployed, walk, ticked;
+        boolean deployed, walk, ticked, wasThreat;
+        int clawSoundCooldown, stepSoundCooldown;
         Vec3 point;
         Vec3 zip;
         int held = -1, strike = -1, strikeSeq, throwSeq, strikeAge = -1, throwAge = -1;
@@ -375,23 +376,18 @@ public final class ClientLogic {
         }
         vis.rig.tick(in, terrain(p));
         vis.ticked = true;
-        int speaker=vis.rig.voiceArm;
-        if(speaker>=0 && speaker<4) {
-            V at=vis.rig.arms[speaker].tip;
-            net.minecraft.client.Minecraft.getInstance().getSoundManager().play(
-                new net.minecraft.client.resources.sounds.SimpleSoundInstance(
-                    new net.minecraft.resources.ResourceLocation("ockarms","arm_voice"),
-                    SoundSource.PLAYERS,.85f,1f,net.minecraft.util.RandomSource.create(),false,0,
-                    net.minecraft.client.resources.sounds.SoundInstance.Attenuation.LINEAR,
-                    at.x(),at.y(),at.z(),false));
-        }
+        if(vis.clawSoundCooldown>0) vis.clawSoundCooldown--;
+        if(vis.stepSoundCooldown>0) vis.stepSoundCooldown--;
+        if(in.deployed && in.reactionThreat && !vis.wasThreat) playArmSound("threat",vis.rig.arms[1].tip);
+        vis.wasThreat=in.deployed && in.reactionThreat;
         if(in.deployed && vis.rig.extend>.95) for(int i=0;i<4;i++) {
             com.ockarms.core.Tentacle arm=vis.rig.arms[i];
-            if(arm.prevBlade<.5 && arm.blade>=.5 || arm.prevBlade>=.5 && arm.blade<.5) {
-                V at=arm.tip;
-                p.level().playLocalSound(at.x(),at.y(),at.z(),arm.blade>=.5?SoundEvents.PISTON_EXTEND:SoundEvents.PISTON_CONTRACT,
-                    SoundSource.PLAYERS,.10f,1.45f+i*.12f,false);
+            if(vis.clawSoundCooldown==0 && ((arm.prevOpen<.55 && arm.open>=.55) || (arm.prevOpen>=.55 && arm.open<.55))) {
+                playArmSound("claw",arm.tip); vis.clawSoundCooldown=10;
             }
+        }
+        if(in.walk && vis.rig.impacts>0 && vis.stepSoundCooldown==0) {
+            playArmSound("step",vis.rig.impactAt[0]); vis.stepSoundCooldown=12;
         }
         if (vis.grabAge >= 0 && ++vis.grabAge >= 9) vis.grabAge = -1;
         if (vis.releaseAge >= 0 && ++vis.releaseAge >= 9) vis.releaseAge = -1;
@@ -400,12 +396,17 @@ public final class ClientLogic {
 
         for (int i = 0; i < vis.rig.impacts; i++) {
             V at = vis.rig.impactAt[i];
-            p.level().playLocalSound(at.x(), at.y(), at.z(), SoundEvents.ANVIL_LAND, SoundSource.PLAYERS,
-                    0.12f, 1.6f + p.getRandom().nextFloat() * 0.3f, false);
+
             for (int k = 0; k < 5; k++) {
                 p.level().addParticle(ParticleTypes.CRIT, at.x(), at.y() + 0.1, at.z(),
                         p.getRandom().nextGaussian() * 0.1, 0.1, p.getRandom().nextGaussian() * 0.1);
             }
         }
+    }
+    private static void playArmSound(String name,V at) {
+        Minecraft.getInstance().getSoundManager().play(new net.minecraft.client.resources.sounds.SimpleSoundInstance(
+            new net.minecraft.resources.ResourceLocation(OckArms.ID,name), SoundSource.MASTER,1f,1f,
+            net.minecraft.util.RandomSource.create(),false,0,
+            net.minecraft.client.resources.sounds.SoundInstance.Attenuation.NONE,at.x(),at.y(),at.z(),false));
     }
 }
