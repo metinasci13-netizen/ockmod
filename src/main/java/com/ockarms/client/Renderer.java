@@ -88,7 +88,12 @@ public final class Renderer {
         V[] s = new V[(n - 1) * SUB + 1];
         for (int i = 0; i < n - 1; i++) {
             for (int k = 0; k < SUB; k++) {
-                s[i * SUB + k] = c[i].lerp(c[i+1], (double) k / SUB);
+                double u=(double)k/SUB;
+                V linear=c[i].lerp(c[i+1],u);
+                V curved=spline(c[Math.max(0,i-1)],c[i],c[i+1],c[Math.min(n-1,i+2)],u);
+                V offset=curved.sub(linear);
+                double limit=Math.min(.12,c[i].dist(c[i+1])*.20);
+                s[i*SUB+k]=offset.len()>limit?linear.add(offset.norm().mul(limit)):curved;
             }
         }
         s[s.length - 1] = c[n - 1];
@@ -101,7 +106,8 @@ public final class Renderer {
                 double d = delta.len();
                 if (d < 0.85) {
                     V away = delta.add(side.mul(0.45)).norm();
-                    s[i] = eye.add(away.mul(0.85));
+                    double weight=Math.min(1,Math.max(0,(0.85-d)/0.35));
+                    s[i] = s[i].lerp(eye.add(away.mul(0.85)),weight);
                 }
             }
         }
