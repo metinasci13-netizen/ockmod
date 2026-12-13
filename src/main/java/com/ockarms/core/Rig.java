@@ -37,7 +37,7 @@ public final class Rig {
     private V last;
     private int age;
     private final java.util.Random idleRandom = new java.util.Random();
-    private boolean wasDeployed; private int wakeAge=-1, talkAge=-1, talkWait=100;
+    private boolean wasDeployed; private int wakeAge=-1, talkAge=-1, talkWait=100; private int stretchAge=-1, stretchWait=260;
     private int idleWait=70, idleAge, idleDuration, idleArm=-1, idleKind;
     private V lastLook;
     private final java.util.ArrayDeque<Integer> cinematicQueue=new java.util.ArrayDeque<>();
@@ -106,7 +106,10 @@ public final class Rig {
         if(in.deployed&&!wasDeployed){wakeAge=0;talkWait=100;talkAge=-1;}
         wasDeployed=in.deployed;
         boolean calm=in.deployed&&!in.walk&&in.hold==null&&in.hold2==null&&in.strike==null&&in.zip==null&&in.point==null&&in.vel.len()<.06&&reactionKind==0;
-        if(!calm){wakeAge=-1;talkAge=-1;}else if(wakeAge>=0){if(++wakeAge>48)wakeAge=-1;}else if(talkAge>=0){if(++talkAge>110){talkAge=-1;talkWait=180+idleRandom.nextInt(160);}}else if(--talkWait<=0)talkAge=0;
+        if(!calm){wakeAge=-1;talkAge=-1;}else if(wakeAge>=0){if(++wakeAge>120)wakeAge=-1;}else if(talkAge>=0){if(++talkAge>110){talkAge=-1;talkWait=180+idleRandom.nextInt(160);}}else if(--talkWait<=0)talkAge=0;
+        if(!calm || wakeAge>=0 || talkAge>=0)stretchAge=-1;
+        else if(stretchAge>=0){if(++stretchAge>100){stretchAge=-1;stretchWait=300+idleRandom.nextInt(200);}}
+        else if(--stretchWait<=0)stretchAge=0;
         boolean ground = world.ray(chest, chest.add(new V(0, -14, 0))) != null;
         boolean wall = world.ray(chest, chest.add(fwd.mul(1.6))) != null;
         wallContact = wall;
@@ -598,13 +601,19 @@ public final class Rig {
             }
             double localEase=ease;
             if(wakeAge>=0 && calm){
-                double t=Math.max(0,wakeAge-i*4);
-                double q=Math.min(1,t/15);localEase=q*q*(3-2*q);
-                double blend=Math.sin(Math.PI*Math.min(1,t/Math.max(1,48-i*4)));
-                V pose=root.add(right.mul(side*(1.3+.6*Math.sin(t*.12)))).add(V.UP.mul(upper?2.6:1.2)).sub(fwd.mul(.7)).add(fwd.mul(Math.sin(t*.11)*.7));
-                if(world.ray(root,pose)==null)target=target.lerp(pose,blend);
-                idleFacing=fwd.add(right.mul(side*Math.sin(t*.16))).add(V.UP.mul(.25*Math.cos(t*.13))).norm();
-                idleBlend=blend;open=.3+.6*blend*(.5+.5*Math.sin(t*.32));snap=.35;
+                double t=Math.max(0,wakeAge-new int[]{0,9,23,34}[i]);
+                double q=Math.min(1,t/22);localEase=q*q*(3-2*q);
+                double rise=idleRamp(t,8,36), scan=idleRamp(wakeAge,48,65)*(1-idleRamp(wakeAge,80,92));
+                double settle=idleRamp(wakeAge,100,120);
+                V pose=root.add(right.mul(side*(.7+1.65*rise))).add(V.UP.mul(.25+(upper?3.1:1.65)*rise)).sub(fwd.mul(.85*rise)).add(fwd.mul(.9*scan*Math.sin(t*.09)));
+                double inspect=i==0?idleRamp(wakeAge,80,90)*(1-idleRamp(wakeAge,98,110)):0;
+                V eye=in.viewEye!=null?in.viewEye:in.pos.add(V.UP.mul(1.62));
+                V face=eye.add(fwd.mul(1.7)).add(right.mul(side*1.05)).add(V.UP.mul(.35));
+                pose=pose.lerp(face,inspect);
+                if(world.ray(root,pose)==null)target=target.lerp(pose,1-settle);
+                idleFacing=fwd.add(right.mul(side*(.35+scan*Math.sin(t*.14)))).add(V.UP.mul(.25*Math.cos(t*.13))).norm().lerp(eye.sub(pose).norm(),inspect).norm();
+                idleBlend=rise*(1-settle);open=.3+( .15+.55*idleRamp(t,10,28)*(.5+.5*Math.sin(t*.27))-.3)*(1-settle);snap=.24;
+                bend=V.UP.add(right.mul(side*.65)).sub(fwd.mul(.4)).norm();
             }else if(talkAge>=0 && calm && upper){
                 double t=talkAge/110.0, blend=Math.pow(Math.sin(Math.PI*t),2);
                 V eye=in.viewEye!=null?in.viewEye:in.pos.add(V.UP.mul(1.62));
@@ -612,6 +621,16 @@ public final class Rig {
                 double speaking=.5+.5*Math.sin(t*Math.PI*4+i*Math.PI);
                 V pose=eye.add(aim.mul(1.9+.25*speaking)).add(cr.mul(side*(.85+.18*speaking))).add(cu.mul(.28+.12*Math.sin(t*20+i)));
                 if(world.ray(root,pose)==null&&world.ray(target,pose)==null){target=target.lerp(pose,blend);idleFacing=eye.add(cr.mul(-side*.5*(1-speaking))).sub(target).norm();idleBlend=blend;open=.25+.55*speaking*(.5+.5*Math.sin(t*45))*blend;snap=.28;}
+            }
+            if(stretchAge>=0 && calm && talkAge<0 && wakeAge<0){
+                double t=(stretchAge-i*13)/55.0;
+                if(t>0&&t<1){
+                    double blend=Math.pow(Math.sin(Math.PI*t),2);
+                    V pose=root.add(right.mul(side*(2.5+2.4*blend))).add(V.UP.mul(upper?2.8:1.0)).sub(fwd.mul(.65));
+                    if(world.ray(root,pose)==null&&world.ray(target,pose)==null){
+                        target=target.lerp(pose,blend);idleFacing=right.mul(side).add(V.UP.mul(.4*Math.sin(t*Math.PI*2))).norm();idleBlend=blend;open=.3+.6*blend*(.5+.5*Math.sin(t*20));snap=.25;
+                    }
+                }
             }
             if (localEase < 1) {
                 target = root.add(out.mul(0.2)).lerp(target, localEase);
