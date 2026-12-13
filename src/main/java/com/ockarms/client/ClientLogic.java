@@ -29,6 +29,9 @@ import net.minecraftforge.fml.common.Mod;
 public final class ClientLogic {
     static final class Visual {
         final Rig rig = new Rig();
+        final java.util.Set<java.util.UUID> inspected = new java.util.HashSet<>();
+        java.util.UUID inspecting;
+        int inspectTicks, inspectCooldown;
         boolean deployed, walk, ticked;
         Vec3 point;
         Vec3 zip;
@@ -323,6 +326,7 @@ public final class ClientLogic {
         in.releaseRadius = vis.lastRadius;
 
         if(in.deployed && in.zip==null && in.hold==null && in.strike==null && in.point==null) {
+            if(vis.inspectCooldown>0) vis.inspectCooldown--;
             net.minecraft.world.entity.Mob nearest=null;
             double best=64;
             int priority=0;
@@ -331,6 +335,7 @@ public final class ClientLogic {
                     mob instanceof net.minecraft.world.entity.animal.IronGolem?7:
                     mob instanceof net.minecraft.world.entity.animal.Animal?2:0;
                 if(mob instanceof net.minecraft.world.entity.monster.warden.Warden || mob instanceof net.minecraft.world.entity.monster.Ravager) kind=7;
+                if(kind==2 && (vis.inspecting!=null ? !vis.inspecting.equals(mob.getUUID()) : vis.inspected.contains(mob.getUUID()) || vis.inspectCooldown>0 || mob.distanceToSqr(p)>16)) continue;
                 int rank=kind==1||kind==7?2:kind==2?1:0;
                 double dist=mob.distanceToSqr(p);
                 if(rank>0 && (rank>priority || rank==priority && dist<best)) {
@@ -353,6 +358,20 @@ public final class ClientLogic {
             } else if(in.reaction==0 && p.level().getMaxLocalRawBrightness(p.blockPosition())<5) {
                 in.reaction=5; in.reactionTarget=v(eye.add(flat.scale(5)));
             }
+        }
+        if(in.reaction==2 && in.reactionTarget!=null) {
+            if(vis.inspecting==null) {
+                for(net.minecraft.world.entity.animal.Animal a:p.level().getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class,p.getBoundingBox().inflate(5),m->m.isAlive())) {
+                    if(v(a.position().add(0,a.getBbHeight()*.65,0)).dist(in.reactionTarget)<.01) {
+                        vis.inspecting=a.getUUID(); vis.inspected.add(a.getUUID()); vis.inspectTicks=0; break;
+                    }
+                }
+            }
+            if(++vis.inspectTicks>=64 || vis.inspecting==null) {
+                in.reaction=0; vis.inspecting=null; vis.inspectCooldown=120;
+            }
+        } else if(vis.inspecting!=null) {
+            vis.inspecting=null; vis.inspectCooldown=120; vis.inspectTicks=0;
         }
         vis.rig.tick(in, terrain(p));
         vis.ticked = true;
