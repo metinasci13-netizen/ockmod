@@ -322,6 +322,34 @@ public final class ClientLogic {
         in.releaseTarget = vis.lastHold == null ? null : v(vis.lastHold);
         in.releaseRadius = vis.lastRadius;
 
+        if(in.deployed && in.zip==null && in.hold==null && in.strike==null && in.point==null) {
+            net.minecraft.world.entity.Mob nearest=null;
+            double best=64;
+            int priority=0;
+            for(net.minecraft.world.entity.Mob mob:p.level().getEntitiesOfClass(net.minecraft.world.entity.Mob.class,p.getBoundingBox().inflate(8),m->m.isAlive())) {
+                int kind=mob instanceof net.minecraft.world.entity.monster.Enemy?1:
+                    mob instanceof net.minecraft.world.entity.animal.IronGolem?7:
+                    mob instanceof net.minecraft.world.entity.animal.Animal?2:0;
+                if(mob instanceof net.minecraft.world.entity.monster.warden.Warden || mob instanceof net.minecraft.world.entity.monster.Ravager) kind=7;
+                int rank=kind==1||kind==7?2:kind==2?1:0;
+                double dist=mob.distanceToSqr(p);
+                if(rank>0 && (rank>priority || rank==priority && dist<best)) {
+                    nearest=mob; best=dist; priority=rank; in.reaction=kind;
+                }
+            }
+            if(nearest!=null) in.reactionTarget=v(nearest.position().add(0,nearest.getBbHeight()*.65,0));
+            Vec3 eye=p.getEyePosition(), flat=Vec3.directionFromRotation(0,p.getYRot());
+            if(p.hurtTime>=8) {
+                in.reaction=6;
+                if(p.getLastHurtByMob()!=null) in.reactionTarget=v(p.getLastHurtByMob().getEyePosition());
+            } else if(p.isOnFire() || p.level().getBlockState(p.blockPosition().below()).is(net.minecraft.world.level.block.Blocks.MAGMA_BLOCK)) {
+                in.reaction=8; in.reactionTarget=v(p.position());
+            } else if(in.reaction==0 && p.onGround() && p.level().clip(new ClipContext(eye.add(flat.scale(2)),eye.add(flat.scale(2)).add(0,-5,0),ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p)).getType()==HitResult.Type.MISS) {
+                in.reaction=4; in.reactionTarget=v(p.position().add(flat.scale(2)).add(0,-3,0));
+            } else if(in.reaction==0 && p.level().getMaxLocalRawBrightness(p.blockPosition())<5) {
+                in.reaction=5; in.reactionTarget=v(eye.add(flat.scale(5)));
+            }
+        }
         vis.rig.tick(in, terrain(p));
         vis.ticked = true;
         if (vis.grabAge >= 0 && ++vis.grabAge >= 9) vis.grabAge = -1;
