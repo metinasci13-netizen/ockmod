@@ -38,7 +38,8 @@ public final class ServerLogic {
         Vec3 zip, holdEye, holdLook, emptyTarget;
         boolean emptyGrab;
         int holdViewTick = -100;
-        int grabDelay;
+        int grabDelay, struggleTicks, resistSeq;
+        final int[] grip = {6,6}, repair = {0,0};
         Entity held, strike, thrown;
         boolean heldNoGravity, heldNoAi;
         double holdDistance = 2.5;
@@ -79,7 +80,7 @@ public final class ServerLogic {
         if (!d.deployed) return;
         if (type == Net.GRAB) {
             if (d.held != null) { release(d); sound(p, SoundEvents.PISTON_EXTEND, 1.5f); }
-            else { grab(p, d); if (d.held == null && d.strikeTimer < 0) emptyAction(p, d, true); }
+            else if (d.repair[1] == 0) { grab(p, d); if (d.held == null && d.strikeTimer < 0) emptyAction(p, d, true); }
         } else if ((type == Net.GRAB_NEAR || type == Net.GRAB_FAR) && d.held != null) {
             d.holdDistance = Math.max(1.5, Math.min(12.0, d.holdDistance + (type == Net.GRAB_NEAR ? -0.5 : 0.5)));
         } else if (type == Net.THROW && d.held != null && d.throwTimer < 0) {
@@ -128,11 +129,13 @@ public final class ServerLogic {
     private static void grab(ServerPlayer p, Data d) {
         Entity e = aimedEntity(p, GRAB_RANGE, true);
         if (e == null || e.getBbWidth() > 3 || e.getBbHeight() > 4) return;
+        if (e.getBbWidth() > 1.1 && d.repair[0] > 0) return;
         for (Data other : ALL.values()) if (other.held == e) return;
         d.holdDistance = 2.5;
         e.stopRiding();
         d.held = e;
         d.grabDelay = 5;
+        d.struggleTicks = 0;
         d.heldNoGravity = e.isNoGravity();
         if (e instanceof net.minecraft.world.entity.Mob mob) { d.heldNoAi = mob.isNoAi(); mob.setNoAi(true); }
         e.setNoGravity(true);
@@ -155,6 +158,7 @@ public final class ServerLogic {
         boolean worn = HarnessItem.wearing(p);
         if (worn) p.resetFallDistance();
         boolean changed = false;
+        for (int i=0;i<2;i++) if (d.repair[i]>0 && --d.repair[i]==0) { d.grip[i]=6; changed=true; }
 
         if (d.held != null) {
             Entity e = d.held;
@@ -165,8 +169,11 @@ public final class ServerLogic {
                 if (d.grabDelay > 0) {
                     e.setDeltaMovement(Vec3.ZERO);
                     if (--d.grabDelay == 0) sound(p, SoundEvents.IRON_GOLEM_ATTACK, 1.5f);
-                } else hold(p, d, e);
-                if (d.throwTimer >= 0 && ++d.throwTimer >= 7) {
+                } else {
+                    hold(p, d, e);
+                    if (d.throwTimer < 0 && resist(p,d,e)) changed=true;
+                }
+                if (d.held != null && d.throwTimer >= 0 && ++d.throwTimer >= 7) {
                     fling(p, d, e);
                     changed = true;
                 }
@@ -193,6 +200,30 @@ public final class ServerLogic {
         }
         if (d.thrown != null) impact(p, d);
         if (changed || (worn && p.tickCount % 20 == 0)) sync(p, d);
+    }
+
+    private static boolean resist(ServerPlayer p, Data d, Entity e) {
+        if (d.heldNoAi || p.isCreative() || p.level().getDifficulty()==net.minecraft.world.Difficulty.PEACEFUL) return false;
+        boolean strong=e instanceof net.minecraft.world.entity.animal.IronGolem || e instanceof net.minecraft.world.entity.monster.Ravager;
+        boolean hostile=e instanceof net.minecraft.world.entity.monster.Enemy;
+        if (!strong && !hostile) return false;
+        int interval=strong?24:55;
+        if (++d.struggleTicks < interval) return false;
+        d.struggleTicks=0;
+        int arm=e.getBbWidth()>1.1 ? (d.resistSeq%2) : 1;
+        d.resistSeq++;
+        d.grip[arm]=Math.max(0,d.grip[arm]-(strong?3:1));
+        Vec3 at=e.position().add(0,e.getBbHeight()*.6,0);
+        ((ServerLevel)p.level()).sendParticles(net.minecraft.core.particles.ParticleTypes.ELECTRIC_SPARK,at.x,at.y,at.z,10,.25,.25,.25,.12);
+        sound(p,SoundEvents.IRON_GOLEM_ATTACK,1.6f);
+        if(d.grip[arm]==0) {
+            d.repair[arm]=100;
+            release(d);
+            e.setDeltaMovement(p.getLookAngle().scale(.25).add(0,.08,0));
+            e.hurtMarked=true;
+            sound(p,SoundEvents.PISTON_EXTEND,.7f);
+        }
+        return true;
     }
 
     private static void hold(ServerPlayer p, Data d, Entity e) {
@@ -255,7 +286,7 @@ public final class ServerLogic {
     private static void sync(ServerPlayer p, Data d) {
         Net.broadcast(p, new Net.State(p.getId(), d.deployed, d.walk, d.zip,
                 d.held == null ? -1 : d.held.getId(), d.strike == null ? -1 : d.strike.getId(),
-                d.strikeSeq, d.throwSeq, d.emptyTarget, d.emptyGrab));
+                d.strikeSeq, d.throwSeq, d.emptyTarget, d.emptyGrab, d.grip[0], d.grip[1], d.repair[0], d.repair[1], d.resistSeq));
     }
 
     private static void sound(ServerPlayer p, net.minecraft.sounds.SoundEvent s, float pitch) {
