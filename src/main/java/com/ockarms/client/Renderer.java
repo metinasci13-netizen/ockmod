@@ -121,7 +121,7 @@ public final class Renderer {
             V projected = axis.sub(tangent.mul(axis.dot(tangent)));
             axis = projected.len() > .001 ? projected.norm() : tangent.cross(Math.abs(tangent.y()) > .9 ? new V(1,0,0) : V.UP).norm();
             V second = tangent.cross(axis).norm();
-            double radius = .155 - .045 * i / (s.length-1.0);
+            double radius = .124 - .036 * i / (s.length-1.0);
             for (int k=0;k<8;k++) {
                 double angle = k*Math.PI/4;
                 rings[i][k] = s[i].add(axis.mul(Math.cos(angle)*radius)).add(second.mul(Math.sin(angle)*radius));
