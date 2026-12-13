@@ -186,6 +186,7 @@ public final class ServerLogic {
         boolean worn = HarnessItem.wearing(p);
         if (worn) p.resetFallDistance();
         boolean changed = false;
+        if(worn && d.deployed && p.isAlive() && !p.isSpectator()) defendArrows(p);
 
         if (d.held != null) {
             Entity e = d.held;
@@ -302,5 +303,26 @@ public final class ServerLogic {
     @SubscribeEvent
     public static void stopped(ServerStoppedEvent e) {
         ALL.clear();
+    }
+    private static void deflect(ServerPlayer p, net.minecraft.world.entity.projectile.AbstractArrow a) {
+        Vec3 v=a.getDeltaMovement();
+        Vec3 side=new Vec3(-v.z,0,v.x).normalize().scale((a.getId()%2==0?1:-1)*1.4);
+        a.setDeltaMovement(side.add(0,.35,0).subtract(v.scale(.35)));
+        a.hurtMarked=true;
+        a.hasImpulse=true;
+    }
+    private static void defendArrows(ServerPlayer p) {
+        for(var a:p.level().getEntitiesOfClass(net.minecraft.world.entity.projectile.AbstractArrow.class,p.getBoundingBox().inflate(5))) {
+            Vec3 v=a.getDeltaMovement(), delta=p.getBoundingBox().getCenter().subtract(a.position());
+            if(a.getOwner()==p || v.lengthSqr()<.04) continue;
+            double t=delta.dot(v)/v.lengthSqr();
+            if(t>=0 && t<=1.8 && delta.subtract(v.scale(t)).lengthSqr()<1.5 && p.hasLineOfSight(a)) deflect(p,a);
+        }
+    }
+    @SubscribeEvent
+    public static void arrowImpact(net.minecraftforge.event.entity.ProjectileImpactEvent e) {
+        if(e.getProjectile() instanceof net.minecraft.world.entity.projectile.AbstractArrow a && e.getRayTraceResult() instanceof EntityHitResult hit && hit.getEntity() instanceof ServerPlayer p && HarnessItem.wearing(p) && data(p).deployed && a.getOwner()!=p) {
+            e.setCanceled(true); deflect(p,a);
+        }
     }
 }
