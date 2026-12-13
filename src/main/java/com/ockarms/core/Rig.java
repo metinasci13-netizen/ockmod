@@ -50,6 +50,9 @@ public final class Rig {
     private final java.util.ArrayDeque<Integer> idleHistory=new java.util.ArrayDeque<>();
     /** Bu tikte yere/duvara oturan dokunac sayisi (ses ve parcacik icin). */
     public int impacts;
+    public int voiceArm=-1, voiceMood;
+    private int voiceCooldown, previousReaction;
+    private boolean previousArmed;
     public final V[] impactAt = new V[4];
     public boolean climbing, wallContact;
     /** 0 = sirtta katli, 1 = tam acik */
@@ -80,6 +83,8 @@ public final class Rig {
     public void tick(In in, Terrain world) {
         age++;
         impacts = 0;
+        voiceArm=-1;
+        if(voiceCooldown>0) voiceCooldown--;
         V carry = last == null || in.pos.dist(last) > 8 ? V.ZERO : in.pos.sub(last);
         last = in.pos;
         V fwd = in.forward.norm(), right = fwd.cross(V.UP).norm();
@@ -106,6 +111,14 @@ public final class Rig {
             reactionArmed=false;
             if(reactionWeight==0) { reactionKind=0; reactionAge=0; reactionFocus=null; }
         }
+        if(reactionAllowed && extend>.95 && !(in.walk && climbing) && voiceCooldown==0) {
+            if(reactionArmed && !previousArmed) { voiceArm=1; voiceMood=2; voiceCooldown=35; }
+            else if(reactionKind!=0 && reactionKind!=previousReaction) {
+                voiceArm=reactionKind==2?(in.walk?0:2):reactionKind==4?(in.walk?0:3):0;
+                voiceMood=reactionKind==2?1:reactionKind==6?2:3; voiceCooldown=40;
+            }
+        }
+        previousReaction=reactionKind; previousArmed=reactionArmed;
         boolean quiet = reactionKind==0 && in.deployed && extend>.95 && !in.walk && speed<.045 && in.hold==null && in.strike==null && in.zip==null && in.point==null && in.throwAge<0 && in.releaseAge<0 && (lastLook==null || lastLook.dot(in.look.norm())>.985);
         lastLook=in.look.norm();
         if(!quiet) { idleArm=-1; idlePartner=-1; idleWait=100; }
@@ -466,6 +479,13 @@ public final class Rig {
             if(idleFacing!=null) arm.facing=arm.facing.lerp(idleFacing,idleBlend*.8).norm();
             if (holding && (in.grabAge < 0 || in.grabAge >= 3) && in.throwAge < 0) {
                 arm.facing = arm.facing.lerp(in.hold.sub(arm.tip).norm(), 0.65).norm();
+            }
+        }
+        if(quiet && idleArm>=0 && voiceCooldown==0) {
+            if(idleAge==12 || idlePartner>=0 && idleAge==idleDuration/2) {
+                voiceArm=idleAge==12?idleArm:idlePartner;
+                voiceMood=idleKind==21||idleKind==25?2:0;
+                voiceCooldown=24;
             }
         }
         if (in.walk && extend > 0.6 && in.hold == null && in.zip == null && in.strike == null) {
