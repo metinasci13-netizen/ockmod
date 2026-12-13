@@ -37,12 +37,13 @@ public final class ClientLogic {
         int grabAge = -1, releaseAge = -1;
         double lastRadius = 0.5;
         boolean emptyGrab;
+        int clawMask, manualMask, bladeMask;
     }
 
     static final Map<Integer, Visual> VISUALS = new HashMap<>();
     private static Level lastLevel;
     private static boolean deployed, walk, jumpWasDown;
-    private static int jumpTimer;
+    private static int jumpTimer, selectedArm=0;
     private static Vec3 zip;
     private static int zipTicks;
     private static double height = 3.2, rise;
@@ -61,6 +62,7 @@ public final class ClientLogic {
             if (s.held() >= 0) { v.grabAge = 0; v.releaseAge = -1; }
             else { v.releaseAge = 0; v.grabAge = -1; }
         }
+        v.clawMask=s.clawMask(); v.manualMask=s.manualMask(); v.bladeMask=s.bladeMask();
         v.held = s.held();
         v.strike = s.strike();
         v.emptyTarget = s.emptyTarget(); v.emptyGrab = s.emptyGrab();
@@ -122,6 +124,12 @@ public final class ClientLogic {
 
     private static void keys(LocalPlayer p) {
         boolean worn = HarnessItem.wearing(p);
+        while(ClientSetup.SELECT.consumeClick()) if(worn && deployed) {
+            selectedArm=(selectedArm+1)%4;
+            p.displayClientMessage(net.minecraft.network.chat.Component.literal(new String[]{"Ust sol","Ust sag","Alt sol","Alt sag"}[selectedArm]),true);
+        }
+        while(ClientSetup.CLAW.consumeClick()) if(worn && deployed) Net.toServer(new Net.Action(10+selectedArm));
+        while(ClientSetup.BLADE.consumeClick()) if(worn && deployed) Net.toServer(new Net.Action(14+selectedArm));
         while (ClientSetup.LEAP.consumeClick()) {
             Visual vis = VISUALS.get(p.getId());
             if (worn && deployed && walk && zip == null && leapAge < 0 && vis != null && !vis.rig.climbing && vis.rig.planted() >= 2) leapAge = 0;
@@ -282,6 +290,7 @@ public final class ClientLogic {
         in.look = v(p.getLookAngle());
         if (p == Minecraft.getInstance().player && Minecraft.getInstance().options.getCameraType().isFirstPerson()) in.viewEye = v(p.getEyePosition());
         in.walk = vis.walk;
+        in.clawMask=vis.clawMask; in.manualMask=vis.manualMask; in.bladeMask=vis.bladeMask;
         if (p == Minecraft.getInstance().player) in.leapAge = leapAge;
         in.deployed = vis.deployed;
         in.point = vis.point == null ? null : v(vis.point);
