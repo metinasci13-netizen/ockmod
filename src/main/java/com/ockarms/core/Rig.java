@@ -60,6 +60,9 @@ public final class Rig {
     private int roofTicks;
     private V gaitVelocity=V.ZERO;
     private V gaitForward;
+    private V lastTravel=V.ZERO;
+    private int brakeTicks;
+    private V brakeDirection=V.ZERO;
     public V roofPull;
     private int roofCooldown;
     /** 0 = sirtta katli, 1 = tam acik */
@@ -113,6 +116,12 @@ public final class Rig {
         }
         climbing = in.walk && (wallContact || ceiling || !ground);
         double speed = in.vel.len();
+        V travel=new V(in.vel.x(),0,in.vel.z());
+        if(!in.walk || climbing || in.zip!=null || in.leapAge>=0) brakeTicks=0;
+        else if(lastTravel.len()>.16 && travel.len()<lastTravel.len()*.55 && brakeTicks==0) {brakeTicks=9;brakeDirection=lastTravel.norm();}
+        else if(brakeTicks>0) brakeTicks--;
+        if(travel.len()>.12 && brakeTicks>0 && travel.dot(brakeDirection)<-.05) brakeTicks=0;
+        lastTravel=travel;
         gaitVelocity=gaitVelocity.lerp(new V(in.vel.x(),0,in.vel.z()),.32);
         roofPull=null;
         if(roofCooldown>0) roofCooldown--;
@@ -214,6 +223,10 @@ public final class Rig {
                     double phase=f.stepping?(double)f.t/f.dur:1;
                     double claw=f.stepping?.22+.78*Math.sin(Math.PI*phase):.22;
                     double clearance=f.stepping?.22+.26*Math.cos(Math.PI*phase)*Math.cos(Math.PI*phase):.48;
+                    if(climbing && f.planted) {
+                        V direct=f.at.sub(root).norm();
+                        walkingOut=walkingOut.lerp(direct,.32).norm();
+                    }
                     V wrist=f.at.add(n.mul(clearance));
                     arm.update(root, walkingOut, wrist, n, 1, claw, carry, world);
                     if(f.planted) arm.plantedGrip(f.at,n,world);
@@ -630,6 +643,7 @@ public final class Rig {
             double pace = horizontal.len();
             V advance = pace > 0.035 ? horizontal.norm().mul(Math.min(5.2, 2.0 + pace * 8.0)) : fwd.mul(-1.0);
             V gaitRight=gaitForward.cross(V.UP).norm();
+            if(brakeTicks>0 && pace<.12) advance=brakeDirection.mul(1.2+brakeTicks*.15);
             ideal = in.pos.add(gaitRight.mul(side * 2.2)).add(advance);
         }
         ideal = ideal.add(new V(0, climbing ? (upper ? 3.0 : -1.2) : 0, 0));
@@ -643,6 +657,10 @@ public final class Rig {
             double arc = Math.sin(Math.PI * s);
             V lift = f.normal.add(f.toNormal).norm().mul(arc * (climbing ? 0.6 + 0.3 * f.from.dist(f.to) : 0.28 + 0.12 * Math.min(4, f.from.dist(f.to))));
             if (!climbing) lift = lift.add(right.mul(side * 0.45 * arc));
+            if(climbing && f.normal.dot(f.toNormal)<.65) {
+                V away=f.normal.mul(1-s).add(f.toNormal.mul(s));
+                if(away.len()>.1) lift=away.norm().mul(arc*Math.min(1.25,.45+f.from.dist(f.to)*.18));
+            }
             if(climbing && f.toNormal.y()>.7 && f.normal.y()<.5) lift=lift.add(V.UP.mul(arc*.65));
             f.at = f.from.lerp(f.to, e).add(lift);
             if (f.t >= f.dur) {
@@ -666,6 +684,10 @@ public final class Rig {
         if(roofTarget!=null && upper && f.planted && f.normal.y()>.7 && f.at.dist(roofTarget)<2 && root.dist(f.at)<REACH-1) return;
         if(roofTarget!=null && upper && f.planted && f.normal.y()<.7) far=true;
         if(roofTarget!=null && !upper && f.planted && roofPull==null && root.dist(f.at)<REACH-1.5) return;
+        if(climbing && f.planted && roofTarget==null && speed>.045) {
+            if(ceilingContact && f.normal.y()>-.7) far=true;
+            if(f.at.sub(chest).dot(right.mul(side))<-.6) far=true;
+        }
         if (!far || (f.planted && otherGroupStepping(i))) return;
         if(climbing && f.planted) {
             int otherSupports=0;
@@ -682,6 +704,11 @@ public final class Rig {
         }
         if(hit==null) hit = find(world, chest, root, ideal, right.mul(side), fwd, i);
         if (hit == null || (f.planted && hit.pos().dist(f.at) < 0.7)) return;
+        if(climbing && f.planted && f.normal.dot(hit.normal())<.65 && root.dist(f.at)<REACH-1) {
+            int stable=0;
+            for(int j=0;j<4;j++) if(j!=i) {if(feet[j].stepping) return; if(feet[j].planted) stable++;}
+            if(stable<2) return;
+        }
         f.from = f.planted ? f.at : arms[i].tip;
         if (!f.planted) f.normal = hit.normal();
         f.to = hit.pos();
