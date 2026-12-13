@@ -583,7 +583,7 @@ public final class Rig {
                 }
             }
             separateArms(world, right,false);
-            if (climbing) for (Tentacle arm : arms) arm.smoothBends(world);
+            if (climbing) {for (Tentacle arm : arms) arm.smoothBends(world); separateArms(world,right,false);}
         }
         if(!in.walk && extend>.95 && in.hold==null && in.strike==null && in.zip==null && in.point==null) separateArms(world,right,true);
     }
@@ -611,9 +611,10 @@ public final class Rig {
                             double t = Math.max(0, Math.min(1, p[i].sub(q[j-1]).dot(edge) / Math.max(1e-8, edge.dot(edge))));
                             V delta = p[i].sub(q[j-1].add(edge.mul(t)));
                             double d = delta.len();
-                            if (d >= 0.56) continue;
+                            double clearance=climbing&&!idle?.72:.56;
+                            if (d >= clearance) continue;
                             V away = d > 0.001 ? delta.mul(1/d) : right.mul(a % 2 == 0 ? -1 : 1).add(V.UP.mul(a < 2 ? 1 : -1)).norm();
-                            V candidate = p[i].add(away.mul(Math.min(0.16, (0.56-d)*0.65)));
+                            V candidate = p[i].add(away.mul(Math.min(0.16, (clearance-d)*0.65)));
                             if (world.ray(p[i], candidate) == null && world.ray(p[i-1], candidate) == null && world.ray(candidate, p[i+1]) == null) p[i] = candidate;
                         }
                     }
@@ -644,7 +645,7 @@ public final class Rig {
             double s = (double) f.t / f.dur;
             double e = s * s * s * (10 + s * (-15 + 6 * s));
             double arc = Math.sin(Math.PI * s);
-            V lift = f.normal.add(f.toNormal).norm().mul(arc * (climbing ? 0.6 + 0.3 * f.from.dist(f.to) : 0.28 + 0.12 * Math.min(4, f.from.dist(f.to))));
+            V lift = f.normal.add(f.toNormal).norm().mul(arc * (climbing ? Math.min(1.15,0.45 + 0.16 * f.from.dist(f.to)) : 0.28 + 0.12 * Math.min(4, f.from.dist(f.to))));
             if (!climbing) lift = lift.add(right.mul(side * 0.45 * arc));
             if(climbing && f.toNormal.y()>.7 && f.normal.y()<.5) lift=lift.add(V.UP.mul(arc*.65));
             f.at = f.from.lerp(f.to, e).add(lift);
@@ -709,6 +710,28 @@ public final class Rig {
         return false;
     }
 
+    private double climbCost(Terrain.Hit h,V root,V chest,V ideal,V side,int i) {
+        V end=h.pos().add(h.normal().mul(.48));
+        double d=root.dist(end);
+        double cost=h.pos().dist(ideal)*.65+d*.65+Math.max(0,d-4.5)*2.5;
+        cost+=Math.max(0,-h.pos().sub(chest).dot(side))*3;
+        for(int j=0;j<4;j++) if(j!=i && (feet[j].planted||feet[j].stepping)) {
+            V other=feet[j].stepping?feet[j].to:feet[j].at;
+            if(other.dist(h.pos())<1.1) return Double.POSITIVE_INFINITY;
+            V[] q=arms[j].pos;
+            for(int k=3;k<=9;k+=2) {
+                V sample=root.lerp(end,k/12.0);
+                for(int l=3;l<Tentacle.N;l++) {
+                    V edge=q[l].sub(q[l-1]);
+                    double t=Math.max(0,Math.min(1,sample.sub(q[l-1]).dot(edge)/Math.max(1e-8,edge.dot(edge))));
+                    double gap=sample.dist(q[l-1].add(edge.mul(t)));
+                    if(gap<.7) cost+=(.7-gap)*3;
+                }
+            }
+        }
+        return cost;
+    }
+
     private Terrain.Hit find(Terrain world, V chest, V root, V ideal, V side, V fwd, int i) {
         V[][] rays = {
             {chest, ideal.add(ideal.sub(chest).mul(0.4))},
@@ -731,13 +754,15 @@ public final class Rig {
                     if(h==null || h.normal().y()>-.7 || root.dist(h.pos())>REACH-1) continue;
                     boolean occupied=false;
                     for(int j=0;j<4;j++) if(j!=i && (feet[j].planted||feet[j].stepping) && (feet[j].stepping?feet[j].to:feet[j].at).dist(h.pos())<1.2) occupied=true;
-                    if(!occupied && h.pos().dist(ideal)<score) {best=h;score=h.pos().dist(ideal);}
+                    double cost=climbCost(h,root,chest,ideal,side,i);
+                    if(!occupied && cost<score) {best=h;score=cost;}
                 }
                 if(best!=null) return best;
             }
         }
         if (climbing) {
-            double vertical = i < 2 ? 3.8 : -0.5;
+            double vertical = i < 2 ? 2.4 : -0.5;
+            double wallScore=Double.POSITIVE_INFINITY;
             for (double dy : new double[]{0, 1, -1, 2}) {
                 for (double lateral : new double[]{1.2, 2.4, 0.5}) {
                     V start = chest.add(side.mul(lateral)).add(V.UP.mul(vertical + dy));
@@ -748,11 +773,11 @@ public final class Rig {
                     for (int j = 0; j < 4; j++) {
                         if (j != i && (feet[j].planted || feet[j].stepping) && (feet[j].stepping ? feet[j].to : feet[j].at).dist(h.pos()) < 0.9) occupied = true;
                     }
-                    if (!occupied && h.pos().sub(chest).dot(side) > 0.25 && (!feet[i].planted || h.pos().dist(feet[i].at) > 0.7)) return h;
+                    if (!occupied && h.pos().sub(chest).dot(side) > 0.25 && (!feet[i].planted || h.pos().dist(feet[i].at) > 0.7)) {double cost=climbCost(h,root,chest,ideal,side,i);if(cost<wallScore){best=h;wallScore=cost;}}
                 }
             }
         }
-        double bestScore = Double.MAX_VALUE;
+        double bestScore = best==null?Double.MAX_VALUE:climbCost(best,root,chest,ideal,side,i);
         if(climbing) for(V direction:new V[]{side,side.add(fwd).norm(),side.sub(fwd).norm(),fwd.mul(-1)}) {
             V start=chest.add(V.UP.mul(i<2?2.4:-.5));
             if(world.ray(chest,start)!=null) continue;
@@ -760,13 +785,14 @@ public final class Rig {
             if(h==null || Math.abs(h.normal().y())>.5 || root.dist(h.pos())>REACH-1) continue;
             boolean occupied=false;
             for(int j=0;j<4;j++) if(j!=i && (feet[j].planted||feet[j].stepping) && (feet[j].stepping?feet[j].to:feet[j].at).dist(h.pos())<1.2) occupied=true;
-            if(!occupied && h.pos().dist(ideal)+.5<bestScore) {best=h;bestScore=h.pos().dist(ideal)+.5;}
+            double cost=climbCost(h,root,chest,ideal,side,i)+.5;
+            if(!occupied && cost<bestScore) {best=h;bestScore=cost;}
         }
         for (V[] r : rays) {
             Terrain.Hit h = world.ray(r[0], r[1]);
             if (h == null || root.dist(h.pos()) > REACH - 0.5) continue;
             if (!climbing && i >= 2 && (h.normal().y() < 0.5 || h.pos().sub(chest).dot(side) < 0.5)) continue;
-            double score = h.pos().dist(ideal);
+            double score = climbing?climbCost(h,root,chest,ideal,side,i):h.pos().dist(ideal);
             for (int j = 0; j < 4; j++) {
                 if (j != i && (feet[j].planted || feet[j].stepping) && feet[j].at.dist(h.pos()) < 1.0) score += 3;
             }
