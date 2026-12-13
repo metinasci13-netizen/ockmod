@@ -110,6 +110,27 @@ public final class Tentacle {
     }
 
     /** Small endpoint-preserving travelling flex, only during locomotion. */
+    public void expressiveCurl(V direction, V side, double phase, double strength, Terrain world) {
+        V tangent=tip.sub(pos[0]).norm();
+        V curl=direction.sub(tangent.mul(direction.dot(tangent)));
+        if(curl.len()<.05) curl=side;
+        curl=curl.norm();
+        V lateral=tangent.cross(curl).norm();
+        double slack=Math.max(.15,1-pos[0].dist(tip)/Rig.REACH);
+        for(int i=1;i<N-1;i++) {
+            double u=i/(N-1.0);
+            double envelope=Math.sin(Math.PI*u);
+            double wave=Math.sin(phase+(1-u)*4.5);
+            V delta=curl.mul(strength*slack*envelope*(.55+.45*wave))
+                .add(lateral.mul(strength*slack*envelope*.42*Math.cos(phase+(1-u)*4.5)));
+            V candidate=pos[i].add(delta);
+            if(world.ray(pos[i],candidate)==null && world.ray(pos[i-1],candidate)==null
+                && world.ray(candidate,pos[i+1])==null && clearSkin(world,pos[i-1],candidate)
+                && clearSkin(world,candidate,pos[i+1])) pos[i]=candidate;
+        }
+        smoothBends(world);
+    }
+
     public void flexWalk(V side, double phase, double swing, boolean climbing, Terrain world) {
         double slack = Math.max(0, 1 - pos[0].dist(tip) / Rig.REACH);
         for (int i = 1; i < N - 1; i++) {
