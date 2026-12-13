@@ -38,7 +38,7 @@ public final class ServerLogic {
         Vec3 zip, holdEye, holdLook, emptyTarget;
         boolean emptyGrab;
         int holdViewTick = -100;
-        int grabDelay, clawMask, manualMask, bladeMask;
+        int grabDelay, clawMask, manualMask, bladeMask, strikeArm, strikeMode;
         Entity held, strike, thrown;
         boolean heldNoGravity, heldNoAi;
         double holdDistance = 2.5;
@@ -84,14 +84,18 @@ public final class ServerLogic {
             sound(p,SoundEvents.PISTON_CONTRACT,1.5f);
         } else if (type == Net.GRAB) {
             if (d.held != null) { release(d); sound(p, SoundEvents.PISTON_EXTEND, 1.5f); }
-            else { grab(p, d); if (d.held == null && d.strikeTimer < 0) emptyAction(p, d, true); }
+            else { grab(p, d); if (d.held == null && d.strikeTimer < 0) { d.strikeArm=1; d.strikeMode=0; emptyAction(p, d, true); } }
         } else if ((type == Net.GRAB_NEAR || type == Net.GRAB_FAR) && d.held != null) {
             d.holdDistance = Math.max(1.5, Math.min(12.0, d.holdDistance + (type == Net.GRAB_NEAR ? -0.5 : 0.5)));
         } else if (type == Net.THROW && d.held != null && d.throwTimer < 0) {
             d.throwTimer = 0;
             d.throwSeq++;
             sound(p, SoundEvents.PISTON_CONTRACT, 0.6f);
-        } else if (type == Net.STRIKE && d.strikeTimer < 0) {
+        } else if ((type == Net.STRIKE || (type>=20 && type<28)) && d.strikeTimer < 0) {
+            int arm=type==Net.STRIKE?0:(type-20)%4;
+            if (!freeArm(p,d,arm)) { for(arm=0;arm<4 && !freeArm(p,d,arm);arm++); }
+            if(arm>=4) return;
+            d.strikeArm=arm; d.strikeMode=type>=24?2:((d.bladeMask&(1<<arm))!=0?1:0);
             Entity t = aimedEntity(p, STRIKE_RANGE);
             if (t == null) { emptyAction(p, d, false); sync(p, d); return; }
             d.emptyTarget = null; d.emptyGrab = false;
@@ -101,6 +105,19 @@ public final class ServerLogic {
             sound(p, SoundEvents.PISTON_EXTEND, 1.4f);
         }
         sync(p, d);
+    }
+
+    private static boolean freeArm(ServerPlayer p,Data d,int arm) {
+        if(d.zip!=null && arm<2) return false;
+        if(d.held!=null && arm<2 && (arm==1 || d.held.getBbWidth()>1.1)) return false;
+        if(d.walk) {
+            if(arm>=2) return false;
+            Vec3 chest=p.position().add(0,1.1,0);
+            Vec3 forward=Vec3.directionFromRotation(0,p.yBodyRot);
+            if(p.level().clip(new ClipContext(chest,chest.add(forward.scale(1.8)),ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p)).getType()!=HitResult.Type.MISS) return false;
+            if(p.level().clip(new ClipContext(chest,chest.add(0,-14,0),ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p)).getType()==HitResult.Type.MISS) return false;
+        }
+        return true;
     }
 
     private static void emptyAction(ServerPlayer p, Data d, boolean grab) {
@@ -180,16 +197,16 @@ public final class ServerLogic {
         if (d.strikeTimer >= 0) {
             d.strikeTimer++;
             Entity t = d.strike;
-            if (d.strikeTimer == 6 && t != null && t.isAlive() && t.distanceTo(p) < STRIKE_RANGE + 2 && mayHarm(p, t)) {
-                t.hurt(p.damageSources().playerAttack(p), 9f);
+            if (d.strikeTimer == (d.strikeMode==2?9:6) && worn && d.deployed && t != null && t!=d.held && t.isAlive() && t.level()==p.level() && t.distanceTo(p) < STRIKE_RANGE + 1 && mayHarm(p, t) && p.hasLineOfSight(t) && freeArm(p,d,d.strikeArm)) {
+                t.hurt(p.damageSources().playerAttack(p), d.strikeMode==2?17f:d.strikeMode==1?13f:9f);
                 if (t instanceof LivingEntity l) {
                     Vec3 away = p.position().subtract(t.position());
-                    l.knockback(1.4, away.x, away.z);
+                    l.knockback(d.strikeMode==2?2.8:d.strikeMode==1?.55:1.4, away.x, away.z);
                     l.hurtMarked = true;
                 }
                 sound(p, SoundEvents.IRON_GOLEM_ATTACK, 1f);
             }
-            if (d.strikeTimer >= 14) {
+            if (d.strikeTimer >= 18) {
                 d.strikeTimer = -1;
                 d.strike = null;
                 d.emptyTarget = null; d.emptyGrab = false;
@@ -260,7 +277,7 @@ public final class ServerLogic {
     private static void sync(ServerPlayer p, Data d) {
         Net.broadcast(p, new Net.State(p.getId(), d.deployed, d.walk, d.zip,
                 d.held == null ? -1 : d.held.getId(), d.strike == null ? -1 : d.strike.getId(),
-                d.strikeSeq, d.throwSeq, d.emptyTarget, d.emptyGrab, d.clawMask, d.manualMask, d.bladeMask));
+                d.strikeSeq, d.throwSeq, d.emptyTarget, d.emptyGrab, d.clawMask, d.manualMask, d.bladeMask, d.strikeArm, d.strikeMode));
     }
 
     private static void sound(ServerPlayer p, net.minecraft.sounds.SoundEvent s, float pitch) {
