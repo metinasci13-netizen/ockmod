@@ -13,6 +13,9 @@ public final class Rig {
         public V point;
         public V zip, hold, strike;
         public boolean emptyGrab;
+        public int grabAge = -1, releaseAge = -1;
+        public V releaseTarget;
+        public double releaseRadius;
         public int leapAge = -1;
         public double holdRadius = 0.5;
         public int strikeAge = -1, strikeArm = 0, throwAge = -1;
@@ -76,7 +79,8 @@ public final class Rig {
             boolean holding = in.hold != null && upper && (i == 1 || in.holdRadius > 0.55);
             boolean zipping = in.zip != null && upper;
             boolean airborneLeap = in.leapAge >= 8 && in.leapAge < 21;
-            boolean walker = !airborneLeap && in.walk && (!upper || climbing) && extend > 0.6 && !striking && !holding && !zipping ;
+            boolean releasing = upper && in.releaseTarget != null && in.releaseAge >= 0 && in.releaseAge < 9 && (i == 1 || in.releaseRadius > 0.55) && in.throwAge < 0;
+            boolean walker = !releasing && !airborneLeap && in.walk && (!upper || climbing) && extend > 0.6 && !striking && !holding && !zipping ;
 
             if (walker) {
                 walk(i, f, in, world, chest, root, fwd, right, speed);
@@ -114,10 +118,19 @@ public final class Rig {
                 target = in.hold.add(flank).sub(toward.mul(in.holdRadius * 0.4));
                 bend = right.mul(side).add(V.UP.mul(0.3)).norm();
                 snap = 0.8; open = 0.25;
+                if (in.grabAge >= 0 && in.grabAge < 3) {
+                    target = root.add(out.mul(1.5)).sub(toward.mul(0.5)); snap = 0.85; open = 1;
+                } else if (in.grabAge >= 3 && in.grabAge < 7) {
+                    snap = 0.98; open = in.grabAge < 5 ? 1 : 0.08;
+                }
                 if (in.throwAge >= 0 && in.throwAge < 5) {
                     target = root.sub(in.look.mul(1.8)).add(V.UP.mul(1.4)).add(right.mul(side));
                     snap = 0.55;
                 }
+            } else if (releasing) {
+                V away = in.releaseTarget.sub(root).norm();
+                target = in.releaseTarget.lerp(root.add(out.mul(2.2)), Math.min(1, in.releaseAge / 8.0)).sub(away.mul(0.35));
+                bend = away.mul(-1); snap = 0.8; open = in.releaseAge < 5 ? 1 : 0.35;
             } else if (in.throwAge >= 5 && in.throwAge < THROW_TICKS && upper) {
                 target = root.add(in.look.mul(5)).add(right.mul(side * 0.5));
                 bend = in.look.mul(-1);
