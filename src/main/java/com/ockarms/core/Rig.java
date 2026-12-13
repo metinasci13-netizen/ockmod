@@ -432,6 +432,24 @@ public final class Rig {
                         pose=chest.add(toward.mul(reach)).add(right.mul(side*(upper?1.45:1.85))).add(V.UP.mul(upper?1.35:-.55));
                         gesture=.75+.15*Math.sin(reactionAge*.18+i);
                     }
+                    case 9 -> {
+                        V lateral=toward.cross(V.UP).norm();
+                        double wind=idlePulse(t,0,.32);
+                        pose=chest.add(toward.mul(upper?3.5-2.2*wind:1.5)).add(lateral.mul(side*(upper?1.65:2.1))).add(V.UP.mul(upper?1.65+wind: -.5));
+                        gesture=upper?1:.65;
+                        blend=idleRamp(t,0,.13)*reactionWeight;
+                    }
+                    case 10 -> {
+                        V lateral=toward.cross(V.UP).norm();
+                        pose=eye.add(toward.mul(1.6)).add(lateral.mul(side*(upper?.48:1.25))).add(V.UP.mul(upper?.25:-.8));
+                        gesture=.95;blend=Math.min(1,reactionAge*.4);
+                    }
+                    case 11,12 -> {
+                        double recoil=reactionKind==12?Math.max(0,1-reactionAge/18.0):idlePulse(t,0,.35);
+                        V lateral=toward.cross(V.UP).norm();
+                        pose=chest.add(toward.mul(1.3-2.5*recoil)).add(lateral.mul(side*(1.7+recoil))).add(V.UP.mul(upper?1.6+recoil:-.5));
+                        gesture=.25+.55*recoil;blend=Math.min(1,reactionAge*.25)*reactionWeight;
+                    }
                     case 2 -> {
                         active=i==2 || (in.walk && i==0);
                         double u=Math.min(1,reactionAge/64.0);
@@ -467,7 +485,7 @@ public final class Rig {
                     out=out.add(right.mul(side*.7*blend)).norm();
                     if((in.manualMask&(1<<i))==0) open=open+(gesture-open)*blend;
                     if(arm.blade>.1) open=Math.max(open,.65);
-                    snap=.32;
+                    snap=reactionKind==10?.9:reactionKind==11||reactionKind==12?.65:.32;
                 }
             }
             if (ease < 1) {
