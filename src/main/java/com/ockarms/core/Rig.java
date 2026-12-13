@@ -13,6 +13,7 @@ public final class Rig {
         public V point;
         public V zip, hold, strike;
         public boolean emptyGrab;
+        public int leapAge = -1;
         public double holdRadius = 0.5;
         public int strikeAge = -1, strikeArm = 0, throwAge = -1;
     }
@@ -74,7 +75,8 @@ public final class Rig {
             boolean striking = in.strike != null && in.strikeAge >= 0 && in.strikeAge < STRIKE_TICKS && i == in.strikeArm;
             boolean holding = in.hold != null && upper && (i == 1 || in.holdRadius > 0.55);
             boolean zipping = in.zip != null && upper;
-            boolean walker = in.walk && (!upper || climbing) && extend > 0.6 && !striking && !holding && !zipping ;
+            boolean airborneLeap = in.leapAge >= 8 && in.leapAge < 21;
+            boolean walker = !airborneLeap && in.walk && (!upper || climbing) && extend > 0.6 && !striking && !holding && !zipping ;
 
             if (walker) {
                 walk(i, f, in, world, chest, root, fwd, right, speed);
@@ -128,6 +130,9 @@ public final class Rig {
                 target = in.zip.add(right.mul(side * 0.45));
                 bend = chest.sub(in.zip).norm();
                 snap = 0.9; open = in.zip.dist(root) > 2 ? 1 : 0.1;
+            } else if (airborneLeap && !upper) {
+                target = root.add(right.mul(side * 1.8)).add(V.UP.mul(-1.5)).sub(fwd.mul(1.0));
+                bend = V.UP; snap = 0.65; open = 0.35;
             } else {
                 // Bos durus: yilan gibi salinim, ust kollar omuzdan ileri bakar
                 double p = age * 0.07 + i * 1.9;
