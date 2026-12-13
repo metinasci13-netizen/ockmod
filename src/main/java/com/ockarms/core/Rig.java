@@ -170,11 +170,12 @@ public final class Rig {
                     V n = f.stepping ? f.normal.lerp(f.toNormal, (double) f.t / f.dur).norm() : f.normal;
                     V walkingOut = climbing ? right.mul(side * 0.9).add(V.UP.mul(upper ? 0.95 : -0.65)).sub(fwd.mul(0.25)).norm() : right.mul(side).add(V.UP.mul(0.45)).add(fwd.mul(0.15)).norm();
                     double phase=f.stepping?(double)f.t/f.dur:1;
-                    double claw=f.stepping?.22+.78*Math.min(1,Math.sin(Math.PI*phase)*2.4):.22;
-                    V wrist=f.at.add(n.mul(.48));
+                    double claw=f.stepping?.22+.78*Math.sin(Math.PI*phase):.22;
+                    double clearance=f.stepping?.22+.26*Math.cos(Math.PI*phase)*Math.cos(Math.PI*phase):.48;
+                    V wrist=f.at.add(n.mul(clearance));
                     arm.update(root, walkingOut, wrist, n, 1, claw, carry, world);
                     if(f.planted) arm.plantedGrip(f.at,n,world);
-                    if(f.stepping) arm.flexWalk(right.mul(side), (climbing && speed < 0.045 && !f.stepping ? 0 : age * 0.15) + i * 1.7, f.stepping ? Math.sin(Math.PI * f.t / f.dur) : 0, climbing, world);
+                    arm.flexWalk(right.mul(side), (climbing && speed < 0.045 && !f.stepping ? 0 : age * 0.15) + i * 1.7, f.stepping ? Math.sin(Math.PI * f.t / f.dur) : 0, climbing, world);
                     continue;
                 }
             } else {
@@ -597,10 +598,7 @@ public final class Rig {
             double arc = Math.sin(Math.PI * s);
             V lift = f.normal.add(f.toNormal).norm().mul(arc * (climbing ? 0.6 + 0.3 * f.from.dist(f.to) : 0.28 + 0.12 * Math.min(4, f.from.dist(f.to))));
             if (!climbing) lift = lift.add(right.mul(side * 0.45 * arc));
-            V next=f.from.lerp(f.to,e).add(lift);
-            Terrain.Hit obstruction=world.ray(f.at.add(f.normal.mul(.15)),next.add(f.toNormal.mul(.15)));
-            if(obstruction!=null && s<.92) next=obstruction.pos().add(obstruction.normal().mul(.3));
-            f.at=next;
+            f.at = f.from.lerp(f.to, e).add(lift);
             if (f.t >= f.dur) {
                 f.stepping = false;
                 f.planted = true;
@@ -623,7 +621,7 @@ public final class Rig {
         if(climbing && f.planted) {
             int otherSupports=0;
             for(int j=0;j<4;j++) if(j!=i && feet[j].planted) otherSupports++;
-            if(otherSupports<2 && root.dist(f.at)<REACH-.8) return;
+            if(otherSupports<1 && root.dist(f.at)<REACH-1.5) return;
         }
         if (groundLeg && f.planted && !feet[i == 2 ? 3 : 2].planted) return;
         Terrain.Hit hit = find(world, chest, root, ideal, right.mul(side), fwd, i);
