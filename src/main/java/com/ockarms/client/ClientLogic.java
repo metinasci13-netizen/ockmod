@@ -331,7 +331,7 @@ public final class ClientLogic {
         }
         if (climbing && vis.rig.wallClimb) {
             // Kollarin yetisebilecegi hiz
-            double cap = p.isSprinting() ? 0.28 : 0.19, k = vis.rig.climbPace();
+            double cap = p.input.shiftKeyDown ? 0.20 : p.isSprinting() ? 0.48 : 0.36, k = vis.rig.climbPace();
             want = new Vec3(want.x * k, Math.max(-cap, Math.min(cap, want.y)) * k, want.z * k);
         }
         if (climbing && vis.rig.wallContact && f == 0 && s == 0 && up == 0) {
