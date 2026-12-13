@@ -288,7 +288,13 @@ public final class ClientLogic {
         in.zip = vis.zip == null ? null : v(vis.zip);
         Entity held = vis.held < 0 ? null : p.level().getEntity(vis.held);
         if (held != null) {
-            vis.lastHold = held.position().add(0, held.getBbHeight() * 0.5, 0);
+            double h = held.getBbHeight(), w = held.getBbWidth();
+            double gripY = h > w * 1.5 ? 0.60 : 0.52;
+            vis.lastHold = held.position().add(0, h * gripY, 0);
+            in.holdHeight = h;
+            if (held instanceof net.minecraft.world.entity.animal.Animal) {
+                in.holdSide = v(Vec3.directionFromRotation(0, held.getYRot()).cross(new Vec3(0,1,0)).normalize());
+            }
             in.holdRadius = held.getBbWidth() * 0.5;
             vis.lastRadius = in.holdRadius;
         }
