@@ -37,6 +37,7 @@ public final class ClientLogic {
         final java.util.Map<Integer,V> pendingTnt=new java.util.HashMap<>(); V flashAt; int flashId=-1;
         boolean deployed, walk, ticked, wasThreat;
         int emergency;
+        Vec3 rescueGoal; int rescuePlanTick;
         int clawSoundCooldown, stepSoundCooldown;
         Vec3 point;
         Vec3 zip;
@@ -63,6 +64,7 @@ public final class ClientLogic {
         LocalPlayer me = Minecraft.getInstance().player;
         boolean rescueChange=v.emergency!=s.emergency();
         v.emergency=s.emergency();
+        if(rescueChange) {v.rescueGoal=null;v.rescuePlanTick=0;}
         if(me!=null && me.getId()==s.player() && rescueChange) {deployed=s.deployed();walk=s.walk();zip=s.zip();}
         if (me == null || me.getId() != s.player() || rescueChange) {
             v.deployed = s.deployed();
@@ -219,10 +221,23 @@ public final class ClientLogic {
         if (e.phase != TickEvent.Phase.START || !(e.player instanceof LocalPlayer p)) return;
         if (!HarnessItem.wearing(p) || p.isPassenger() || p.getAbilities().flying || p.isSpectator()) { wallHoldY = Double.NaN; return; }
         Visual rescue=VISUALS.get(p.getId());
-        if(rescue!=null && rescue.emergency==2 && p.isEyeInFluid(net.minecraft.tags.FluidTags.WATER)) {
-            Vec3 velocity=p.getDeltaMovement();
-            p.setDeltaMovement(velocity.x,Math.max(velocity.y,.28),velocity.z);
-            return;
+        if(rescue!=null && rescue.emergency!=0 && deployed) {
+            if(rescue.rescueGoal==null || ++rescue.rescuePlanTick>=12 || p.horizontalCollision) {
+                rescue.rescueGoal=rescueDestination(p);rescue.rescuePlanTick=0;
+            }
+            Vec3 delta=rescue.rescueGoal==null?Vec3.ZERO:rescue.rescueGoal.subtract(p.position());
+            Vec3 horizontal=new Vec3(delta.x,0,delta.z);
+            Vec3 travel=horizontal.length()>.8?horizontal.normalize().scale(.55):Vec3.ZERO;
+            if(p.isEyeInFluid(net.minecraft.tags.FluidTags.WATER)) {
+                p.setDeltaMovement(travel.x*.5,.85,travel.z*.5);return;
+            }
+            if(p.isInWater()) {p.setDeltaMovement(travel.x,.35,travel.z);return;}
+            boolean supported=p.onGround() || rescue.rig.supported(v(p.position()),v(Vec3.directionFromRotation(0,p.yBodyRot)),terrain(p))>0;
+            if(supported && rescue.rescueGoal!=null) {
+                double vy=Math.max(-.35,Math.min(.65,(delta.y+2.0)*.25));
+                p.setDeltaMovement(p.getDeltaMovement().lerp(new Vec3(travel.x,vy,travel.z),.65));return;
+            }
+            if(rescue.rescueGoal!=null) {p.setDeltaMovement(travel.x,p.getDeltaMovement().y,travel.z);return;}
         }
         if (zip != null) {
             wallHoldY = Double.NaN;
@@ -302,6 +317,28 @@ public final class ClientLogic {
         p.resetFallDistance();
     }
 
+    private static Vec3 rescueDestination(Player p) {
+        Vec3 origin=p.position(), best=null; double bestScore=-1e9;
+        var threats=p.level().getEntitiesOfClass(net.minecraft.world.entity.Mob.class,p.getBoundingBox().inflate(16),m->m.isAlive() && (m instanceof net.minecraft.world.entity.monster.Enemy || m.getTarget()==p));
+        for(int k=0;k<16;k++) for(int radius=3;radius<=12;radius+=3) {
+            double a=k*Math.PI/8;
+            Vec3 column=origin.add(Math.cos(a)*radius,0,Math.sin(a)*radius);
+            BlockHitResult hit=p.level().clip(new ClipContext(column.add(0,7,0),column.add(0,-5,0),ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p));
+            if(hit.getType()!=HitResult.Type.BLOCK || hit.getDirection()!=net.minecraft.core.Direction.UP) continue;
+            Vec3 at=hit.getLocation().add(0,.1,0);
+            var bp=net.minecraft.core.BlockPos.containing(at);
+            if(!p.level().getFluidState(bp).isEmpty() || !p.level().getFluidState(bp.below()).isEmpty() || p.level().getBlockState(bp.below()).is(net.minecraft.world.level.block.Blocks.MAGMA_BLOCK)) continue;
+            if(!p.level().noCollision(p,p.getBoundingBox().move(at.subtract(origin)))) continue;
+            Vec3 mid=at.add(0,1,0);
+            if(p.level().clip(new ClipContext(p.getEyePosition(),mid,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p)).getType()!=HitResult.Type.MISS) continue;
+            double safety=16;
+            for(var mob:threats) safety=Math.min(safety,mob.position().distanceTo(at));
+            double score=safety*2+Math.max(-3,Math.min(5,at.y-origin.y))*1.8-radius*.35;
+            if(score>bestScore) {bestScore=score;best=at;}
+        }
+        return best;
+    }
+
     private static void animate(Player p, Visual vis) {
         Rig.In in = new Rig.In();
         in.pos = v(p.position());
@@ -309,7 +346,7 @@ public final class ClientLogic {
         in.forward = v(Vec3.directionFromRotation(0, p.yBodyRot));
         in.look = v(p.getLookAngle());
         if (p == Minecraft.getInstance().player && Minecraft.getInstance().options.getCameraType().isFirstPerson()) in.viewEye = v(p.getEyePosition());
-        in.walk = vis.walk;
+        in.walk = vis.walk && vis.emergency!=2;
         in.clawMask=vis.clawMask; in.manualMask=vis.manualMask; in.bladeMask=vis.bladeMask;
         if (p == Minecraft.getInstance().player) in.leapAge = leapAge;
         in.deployed = vis.deployed;
