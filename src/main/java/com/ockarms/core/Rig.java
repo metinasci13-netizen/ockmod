@@ -37,6 +37,8 @@ public final class Rig {
     private final java.util.Random idleRandom = new java.util.Random();
     private int idleWait=70, idleAge, idleDuration, idleArm=-1, idleKind;
     private V lastLook;
+    private final java.util.ArrayDeque<Integer> cinematicQueue=new java.util.ArrayDeque<>();
+    private int idleCount;
     private int idlePartner=-1;
     private double idleStyle;
     private final java.util.ArrayDeque<Integer> idleHistory=new java.util.ArrayDeque<>();
@@ -77,14 +79,24 @@ public final class Rig {
         double speed = in.vel.len();
         boolean quiet = in.deployed && extend>.95 && !in.walk && speed<.045 && in.hold==null && in.strike==null && in.zip==null && in.point==null && in.throwAge<0 && in.releaseAge<0 && (lastLook==null || lastLook.dot(in.look.norm())>.985);
         lastLook=in.look.norm();
-        if(!quiet) { idleArm=-1; idlePartner=-1; idleWait=55; }
+        if(!quiet) { idleArm=-1; idlePartner=-1; idleWait=24; }
         else if(idleArm>=0) {
             if(++idleAge>=idleDuration || (in.bladeMask&((1<<idleArm)|(idlePartner>=0?1<<idlePartner:0)))!=0) {
-                idleArm=-1; idlePartner=-1; idleWait=idleRandom.nextInt(5)==0?300+idleRandom.nextInt(301):80+idleRandom.nextInt(150);
+                idleArm=-1; idlePartner=-1; idleWait=20+idleRandom.nextInt(35);
             }
         } else if(--idleWait<=0) {
             idleArm=idleRandom.nextInt(4);
-            do { idleKind=(idleRandom.nextInt(3)==0?20+idleRandom.nextInt(5):idleRandom.nextInt(20)); } while(idleHistory.contains(idleKind));
+            if(++idleCount%3!=0) {
+                if(cinematicQueue.isEmpty()) {
+                    java.util.ArrayList<Integer> order=new java.util.ArrayList<>();
+                    for(int k=20;k<25;k++) order.add(k);
+                    java.util.Collections.shuffle(order,idleRandom);
+                    cinematicQueue.addAll(order);
+                }
+                idleKind=cinematicQueue.removeFirst();
+            } else {
+                do { idleKind=idleRandom.nextInt(20); } while(idleHistory.contains(idleKind));
+            }
             idleHistory.addLast(idleKind); if(idleHistory.size()>5) idleHistory.removeFirst();
             idlePartner=idleKind>=7?(idleArm^(1+idleRandom.nextInt(3))):-1;
             idleStyle=.75+idleRandom.nextDouble()*.5;
@@ -320,7 +332,7 @@ public final class Rig {
                 open *= ease;
             }
             arm.update(root, out, target, bend, snap, open, carry, world);
-            if(bodyGesture>.01) arm.flexWalk(right.mul(side),age*.12+i*1.7,bodyGesture,false,world);
+            if(idleFacing!=null && idleBlend>.01) arm.expressiveCurl(idleFacing,right.mul(side),idleAge*.13+i*.8,idleBlend*(.65+bodyGesture*.9),world);
             if(idleFacing!=null) arm.facing=arm.facing.lerp(idleFacing,idleBlend*.8).norm();
             if (holding && (in.grabAge < 0 || in.grabAge >= 3) && in.throwAge < 0) {
                 arm.facing = arm.facing.lerp(in.hold.sub(arm.tip).norm(), 0.65).norm();
