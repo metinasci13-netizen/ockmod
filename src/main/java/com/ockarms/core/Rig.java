@@ -58,6 +58,9 @@ public final class Rig {
     private V roofTarget;
     private int roofTicks;
     private V gaitVelocity=V.ZERO;
+    private V gaitForward;
+    public V roofPull;
+    private int roofCooldown;
     /** 0 = sirtta katli, 1 = tam acik */
     public double extend;
 
@@ -102,10 +105,14 @@ public final class Rig {
         climbing = in.walk && (wallContact || ceiling || !ground);
         double speed = in.vel.len();
         gaitVelocity=gaitVelocity.lerp(new V(in.vel.x(),0,in.vel.z()),.32);
+        roofPull=null;
+        if(roofCooldown>0) roofCooldown--;
+        if(gaitForward==null || !in.walk) gaitForward=fwd;
+        else { V next=gaitForward.lerp(fwd,.18); gaitForward=next.len()>.05?next.norm():fwd; }
         if(!in.walk || !in.deployed || in.zip!=null || in.leapAge>=0) {roofTarget=null;roofTicks=0;}
         else {
             if(roofTicks>0 && (--roofTicks==0 || roofTarget.dist(chest)>REACH-1 || in.pos.y()>roofTarget.y()+1.5)) {roofTarget=null;roofTicks=0;}
-            if(roofTarget==null && climbing && wallContact && (in.vel.y()>.08 || in.vel.dot(fwd)>.08)) {
+            if(roofTarget==null && roofCooldown==0 && climbing && wallContact && (in.vel.y()>.08 || in.vel.dot(fwd)>.08)) {
                 for(double h:new double[]{1.5,2.5,3.5,4.5}) {
                     V high=chest.add(V.UP.mul(h));
                     V across=high.add(fwd.mul(2.8));
@@ -116,7 +123,13 @@ public final class Rig {
                     }
                 }
             }
-            if(roofTarget!=null) climbing=true;
+            if(roofTarget!=null) {
+                climbing=true;
+                int grips=0;
+                for(int j=0;j<2;j++) if(feet[j].planted && feet[j].normal.y()>.7 && feet[j].at.dist(roofTarget)<2) grips++;
+                if(grips==2) roofPull=roofTarget;
+                if(in.pos.y()>roofTarget.y()+.8 && in.pos.sub(roofTarget).dot(fwd)>-.5) {roofTarget=null;roofPull=null;roofTicks=0;roofCooldown=30;}
+            }
         }
         boolean reactionAllowed=in.deployed && in.hold==null && in.strike==null && in.zip==null && in.point==null && in.releaseAge<0 && in.throwAge<0;
         if(!reactionAllowed) { reactionKind=0; reactionAge=0; reactionWeight=0; reactionArmed=false; }
@@ -604,10 +617,11 @@ public final class Rig {
         if (lead.len() > 3) lead = lead.norm().mul(3);
         V ideal = in.pos.add(right.mul(side * (upper ? 3.8 : 2.0))).add(fwd.mul(upper ? 1.8 : -1.0)).add(lead);
         if (!climbing && !upper) {
-            V horizontal = gaitVelocity;
+            V horizontal = new V(in.vel.x(),0,in.vel.z());
             double pace = horizontal.len();
             V advance = pace > 0.035 ? horizontal.norm().mul(Math.min(5.2, 2.0 + pace * 8.0)) : fwd.mul(-1.0);
-            ideal = in.pos.add(right.mul(side * 2.2)).add(advance);
+            V gaitRight=gaitForward.cross(V.UP).norm();
+            ideal = in.pos.add(gaitRight.mul(side * 2.2)).add(advance);
         }
         ideal = ideal.add(new V(0, climbing ? (upper ? 3.0 : -1.2) : 0, 0));
         if(roofTarget!=null && upper) ideal=roofTarget.add(right.mul(side*.85));
@@ -639,7 +653,9 @@ public final class Rig {
         boolean crossed = groundLeg && f.planted && f.at.sub(chest).dot(right.mul(side)) < 0.25;
         V horizontalError = new V(f.at.x() - ideal.x(), 0, f.at.z() - ideal.z());
         boolean far = !f.planted || crossed || (groundLeg ? horizontalError.len() > 2.8 + speed * 0.7 : (climbing && upper ? Math.abs(f.at.y() - ideal.y()) > 1.25 || root.dist(f.at) > 8 : f.at.dist(ideal) > 2.1 + speed * 0.5));
+        if(roofTarget!=null && upper && f.planted && f.normal.y()>.7 && f.at.dist(roofTarget)<2 && root.dist(f.at)<REACH-1) return;
         if(roofTarget!=null && upper && f.planted && f.normal.y()<.7) far=true;
+        if(roofTarget!=null && !upper && f.planted && roofPull==null && root.dist(f.at)<REACH-1.5) return;
         if (!far || (f.planted && otherGroupStepping(i))) return;
         if(climbing && f.planted) {
             int otherSupports=0;
