@@ -34,7 +34,7 @@ public final class ServerLogic {
     private static final double GRAB_RANGE = 14, STRIKE_RANGE = 9;
 
     private static final class Data {
-        boolean deployed, walk, autoOpened;
+        boolean deployed, walk, autoOpened, previousWalk, rescueLatched;
         int emergency, safeTicks, rescueCooldown, rescueTicks;
         Vec3 zip, holdEye, holdLook, emptyTarget;
         boolean emptyGrab;
@@ -330,32 +330,39 @@ public final class ServerLogic {
         }
     }
     private static boolean emergency(ServerPlayer p, Data d, boolean worn) {
-        int old=d.emergency; boolean was=d.deployed;
+        int old=d.emergency; boolean was=d.deployed, wasWalk=d.walk;
         if(d.rescueCooldown>0) d.rescueCooldown--;
         if(!worn || !p.isAlive() || p.isSpectator() || p.getAbilities().flying || p.isPassenger()) {
             if(d.autoOpened) d.deployed=false;
-            d.autoOpened=false; d.emergency=0; d.safeTicks=0; d.rescueTicks=0;
+            d.autoOpened=false; d.emergency=0; d.rescueLatched=false; d.safeTicks=0; d.rescueTicks=0;
             return old!=0 || was!=d.deployed;
         }
-        boolean drowning=p.isEyeInFluid(net.minecraft.tags.FluidTags.WATER) && p.getAirSupply()<=60;
-        boolean critical=p.getHealth()<=4 && p.hurtTime>0;
-        if(d.emergency==0 && (drowning || critical) && (d.rescueCooldown==0 || d.deployed)) {
-            d.autoOpened=!d.deployed; d.deployed=true; d.emergency=drowning?2:1; d.safeTicks=0; d.rescueTicks=0;
+        boolean wet=p.isEyeInFluid(net.minecraft.tags.FluidTags.WATER);
+        boolean drowning=wet && p.getAirSupply()<=60;
+        boolean critical=p.getHealth()<=6;
+        if(!critical && !drowning) d.rescueLatched=false;
+        if(d.emergency==0 && (drowning || critical && !d.rescueLatched) && d.rescueCooldown==0) {
+            d.autoOpened=!d.deployed; d.previousWalk=d.walk; d.deployed=true; d.walk=true; d.zip=null;
+            d.emergency=wet?2:1; d.safeTicks=0; d.rescueTicks=0; d.rescueLatched=true;
         }
         if(d.emergency!=0) {
-            if(drowning && d.emergency!=2) {d.emergency=2;d.rescueTicks=0;}
-            if(d.emergency==2) {
-                if(p.isEyeInFluid(net.minecraft.tags.FluidTags.WATER) && d.rescueTicks++<200) {
-                    Vec3 v=p.getDeltaMovement();
-                    p.setDeltaMovement(v.x,Math.max(v.y,.28),v.z); p.hurtMarked=true; d.safeTicks=0;
-                } else if(++d.safeTicks>=20) {d.emergency=1;d.safeTicks=0;}
-            } else if(critical) d.safeTicks=0;
-            else if(++d.safeTicks>=100) {
-                d.emergency=0; d.rescueCooldown=600;
+            d.rescueTicks++;
+            int mode=wet?2:1;
+            if(mode!=d.emergency) {d.emergency=mode;d.safeTicks=0;}
+            if(wet) {
+                Vec3 v=p.getDeltaMovement();
+                p.setDeltaMovement(v.x,Math.max(v.y,.85),v.z); p.hurtMarked=true; d.safeTicks=0;
+            } else {
+                boolean threat=!p.level().getEntitiesOfClass(net.minecraft.world.entity.Mob.class,p.getBoundingBox().inflate(9),m->m.isAlive() && (m instanceof net.minecraft.world.entity.monster.Enemy || m.getTarget()==p)).isEmpty();
+                if(p.isInWater() || threat || p.hurtTime>0 || d.rescueTicks<60) d.safeTicks=0;
+                else d.safeTicks++;
+            }
+            if(d.safeTicks>=30 || d.rescueTicks>=240) {
+                d.emergency=0; d.rescueCooldown=600; d.walk=d.previousWalk;
                 if(d.autoOpened) {d.deployed=false;d.walk=false;d.zip=null;release(d);}
                 d.autoOpened=false;
             }
         }
-        return old!=d.emergency || was!=d.deployed;
+        return old!=d.emergency || was!=d.deployed || wasWalk!=d.walk;
     }
 }
