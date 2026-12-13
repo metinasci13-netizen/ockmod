@@ -86,29 +86,6 @@ public final class Tentacle {
         facing = facing.lerp(tip.sub(pos[N - 4]).norm(), 0.5).norm();
         open += (wantOpen - open) * 0.24;
     }
-    /** Compact climbing curve, with collision-safe temporal continuity. */
-    public void climbShape(V root,V anchor,V normal,V outward,Terrain world) {
-        double distance=root.dist(anchor);
-        if(distance>Rig.REACH || distance<.05) return;
-        V direction=anchor.sub(root).norm();
-        double handle=Math.min(1.35,distance*.28);
-        V a=root.add(direction.lerp(outward,.35).norm().mul(handle));
-        V b=anchor.add(normal.mul(handle*.8));
-        V[] candidate=new V[N];
-        candidate[0]=root;candidate[N-1]=anchor;
-        for(int i=1;i<N-1;i++) {
-            double t=i/(N-1.0),u=1-t;
-            V curve=root.mul(u*u*u).add(a.mul(3*u*u*t)).add(b.mul(3*u*t*t)).add(anchor.mul(t*t*t));
-            V old=prev[i].add(root.sub(prev[0]).mul(u));
-            candidate[i]=old.lerp(curve,.55);
-        }
-        for(int i=1;i<N;i++) if(world.ray(candidate[i-1],candidate[i])!=null || !clearSkin(world,candidate[i-1],candidate[i])) return;
-        for(int i=1;i<N;i++) if(world.ray(pos[i],candidate[i])!=null) return;
-        for(int i=1;i<N;i++) pos[i]=candidate[i];
-        tip=anchor;tipVel=V.ZERO;
-        facing=facing.lerp(normal.mul(-1),.35).norm();
-    }
-
     /** A planted wrist stays in world space; relax the loaded chain toward its anchor. */
     public void plantedGrip(V contact,V normal,Terrain world) {
         V anchor=contact.add(normal.mul(.48));
