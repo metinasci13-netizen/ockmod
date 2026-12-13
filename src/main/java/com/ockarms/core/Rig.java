@@ -215,9 +215,12 @@ public final class Rig {
                     double claw=f.stepping?.22+.78*Math.sin(Math.PI*phase):.22;
                     double clearance=f.stepping?.22+.26*Math.cos(Math.PI*phase)*Math.cos(Math.PI*phase):.48;
                     V wrist=f.at.add(n.mul(clearance));
+                    if(climbing) arm.updateClimbing(root,wrist,n,claw,world);
+                    else {
                     arm.update(root, walkingOut, wrist, n, 1, claw, carry, world);
                     if(f.planted) arm.plantedGrip(f.at,n,world);
                     arm.flexWalk(right.mul(side), (climbing && speed < 0.045 && !f.stepping ? 0 : age * 0.15) + i * 1.7, f.stepping ? Math.sin(Math.PI * f.t / f.dur) : 0, climbing, world);
+                    }
                     continue;
                 }
             } else {
@@ -670,7 +673,7 @@ public final class Rig {
         if(climbing && f.planted) {
             int otherSupports=0;
             for(int j=0;j<4;j++) if(j!=i && feet[j].planted) otherSupports++;
-            if(otherSupports<1 && root.dist(f.at)<REACH-1.5) return;
+            if(otherSupports<2 && root.dist(f.at)<REACH-1.5) return;
         }
         if (groundLeg && f.planted && !feet[i == 2 ? 3 : 2].planted) return;
         Terrain.Hit hit=null;
@@ -682,6 +685,10 @@ public final class Rig {
         }
         if(hit==null) hit = find(world, chest, root, ideal, right.mul(side), fwd, i);
         if (hit == null || (f.planted && hit.pos().dist(f.at) < 0.7)) return;
+        if(climbing) {
+            for(int j=0;j<4;j++) if(j!=i && (feet[j].planted||feet[j].stepping) && (feet[j].stepping?feet[j].to:feet[j].at).dist(hit.pos())<.85) return;
+            if(f.planted && root.dist(f.at)<REACH-1.5) for(int j=0;j<4;j++) if(j!=i && feet[j].stepping && f.normal.dot(hit.normal())<.7) return;
+        }
         f.from = f.planted ? f.at : arms[i].tip;
         if (!f.planted) f.normal = hit.normal();
         f.to = hit.pos();
