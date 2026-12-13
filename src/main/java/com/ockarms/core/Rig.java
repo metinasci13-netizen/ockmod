@@ -193,16 +193,16 @@ public final class Rig {
         }
 
         wallClimb = false;
-        if (in.walk && climbing && !ceiling && roofTarget == null && extend > 0.6 && in.zip == null && in.leapAge < 0) {
+        if (in.walk && climbing && extend > 0.6 && in.zip == null && in.leapAge < 0) {
             boolean[] free = new boolean[4];
             V[] tips = new V[4];
             for (int i = 0; i < 4; i++) {
                 boolean busy = in.strike != null && in.strikeAge >= 0 && in.strikeAge < STRIKE_TICKS && (in.attackMask & (1 << i)) != 0;
                 if ((in.holdMask & (1 << i)) != 0 && (in.hold != null || in.releaseAge >= 0)) busy = true;
                 free[i] = !busy;
-                tips[i] = extend > 0 && arms[i].tip.len() > 0 ? arms[i].tip : in.pos;
+                tips[i] = arms[i].tip.len() > 0 ? arms[i].tip : in.pos;
             }
-            wallClimb = climber.update(in.pos, fwd, in.vel, free, tips, world);
+            wallClimb = climber.update(in.pos, fwd, in.vel, free, tips, roofTarget, world);
         } else climber.reset();
 
         for (int i = 0; i < 4; i++) {
@@ -223,17 +223,18 @@ public final class Rig {
             arm.blade+=((bladeAllowed && ((in.bladeMask&(1<<i))!=0 || reactionArmed && reactionWeight>.35 && !striking)?1:0)-arm.blade)*.4;
             boolean walker = !releasing && !airborneLeap && in.walk && (!upper || climbing) && extend > 0.6 && !striking && !holding && !zipping ;
 
-            if (walker && wallClimb && (climber.planted(i) || climber.stepping(i))) {
-                V n = climber.normal();
-                boolean moving = climber.stepping(i);
-                V at = moving ? climber.anchor(i) : climber.anchor(i);
-                if (f.stepping && !moving) impactAt[impacts++] = at;
+            if (walker && wallClimb && climber.shapeOf(i) != null) {
+                boolean moving = climber.stepping(i), planted = climber.planted(i);
+                if (planted || moving) {
+                    V at = climber.anchor(i), n = climber.anchorNormal(i);
+                    if (f.stepping && planted) impactAt[impacts++] = at;
+                    f.normal = f.toNormal = n;
+                    f.at = f.to = at;
+                }
                 f.stepping = moving;
-                f.planted = !moving;
-                f.normal = f.toNormal = n;
-                f.at = f.to = at;
-                V tip = (moving ? climber.tipDuringStep(i) : at).add(n.mul(0.35));
-                arm.follow(climber.shape(root, i, tip), n.mul(-1), moving ? 0.9 : 0.2);
+                f.planted = planted;
+                V[] shape = climber.shapeOf(i);
+                arm.follow(shape, shape[Tentacle.N - 1].sub(shape[Tentacle.N - 3]).norm(), planted ? 0.2 : 0.9);
                 continue;
             }
             if (walker) {
