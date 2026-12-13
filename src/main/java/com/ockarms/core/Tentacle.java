@@ -87,18 +87,25 @@ public final class Tentacle {
     }
     /** Relax sharp collision-induced bends without moving either attachment. */
     public void smoothBends(Terrain world) {
-        for (int pass = 0; pass < 5; pass++) {
+        for (int pass = 0; pass < 8; pass++) {
             for (int i = 1; i < N - 1; i++) {
                 V a = pos[i].sub(pos[i-1]), b = pos[i+1].sub(pos[i]);
-                if (a.len() > 0.001 && b.len() > 0.001 && a.norm().dot(b.norm()) > 0.88) continue;
+                if (a.len() > 0.001 && b.len() > 0.001 && a.norm().dot(b.norm()) > 0.96) continue;
                 V mid = pos[i-1].lerp(pos[i+1], 0.5);
-                V candidate = pos[i].lerp(mid, 0.55);
+                V candidate = pos[i].lerp(mid, 0.48);
                 if (world.ray(pos[i], candidate) == null
                     && world.ray(pos[i-1], candidate) == null
-                    && world.ray(candidate, pos[i+1]) == null) pos[i] = candidate;
+                    && world.ray(candidate, pos[i+1]) == null
+                    && clearSkin(world, pos[i-1], candidate) && clearSkin(world, candidate, pos[i+1])) pos[i] = candidate;
             }
         }
         facing = facing.lerp(tip.sub(pos[N-4]).norm(), 0.25).norm();
+    }
+
+    private boolean clearSkin(Terrain world,V a,V b) {
+        V[] offsets={new V(.14,0,0),new V(-.14,0,0),new V(0,.14,0),new V(0,-.14,0),new V(0,0,.14),new V(0,0,-.14)};
+        for(V offset:offsets) if(world.ray(a.add(offset),b.add(offset))!=null) return false;
+        return true;
     }
 
     /** Small endpoint-preserving travelling flex, only during locomotion. */
