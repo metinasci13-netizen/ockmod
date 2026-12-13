@@ -11,6 +11,7 @@ import org.lwjgl.glfw.GLFW;
 
 @Mod.EventBusSubscriber(modid = OckArms.ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class ClientSetup {
+    static final KeyMapping LEAP = key("leap", GLFW.GLFW_KEY_J);
     static final KeyMapping WALK = key("deploy", GLFW.GLFW_KEY_G);
     static final KeyMapping POINT = key("point", GLFW.GLFW_KEY_B);
     static final KeyMapping ZIP = key("zip", GLFW.GLFW_KEY_V);
@@ -25,6 +26,7 @@ public final class ClientSetup {
     @SubscribeEvent
     public static void keys(RegisterKeyMappingsEvent e) {
         e.register(WALK);
+        e.register(LEAP);
         e.register(POINT);
         e.register(ZIP);
         e.register(GRAB);
