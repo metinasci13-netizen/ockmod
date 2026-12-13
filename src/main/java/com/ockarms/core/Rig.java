@@ -54,7 +54,8 @@ public final class Rig {
     private int voiceCooldown, previousReaction;
     private boolean previousArmed;
     public final V[] impactAt = new V[4];
-    public boolean climbing, wallContact;
+    public boolean climbing, wallContact, ceilingContact;
+    public double ceilingY;
     private V roofTarget;
     private int roofTicks;
     private V gaitVelocity=V.ZERO;
@@ -101,7 +102,15 @@ public final class Rig {
         boolean wall = world.ray(chest, chest.add(fwd.mul(1.6))) != null;
         wallContact = wall;
         for (Foot foot : feet) if (foot.planted && Math.abs(foot.normal.y()) < 0.5 && foot.at.dist(chest) < REACH - 0.5) wallContact = true;
-        boolean ceiling = world.ray(chest, chest.add(V.UP.mul(4.5))) != null;
+        Terrain.Hit overhead=world.ray(chest,chest.add(V.UP.mul(4.5)));
+        boolean ceiling=overhead!=null && overhead.normal().y()<-.7;
+        ceilingContact=false; ceilingY=0;
+        if(ceiling) {int grips=0; for(Foot foot:feet) if(foot.planted && foot.normal.y()<-.7 && foot.at.dist(chest)<REACH-1) grips++;
+            ceilingContact=grips>=2; ceilingY=overhead.pos().y();}
+        if(in.walk && !wallContact && !ground) for(V dir:new V[]{right,right.mul(-1),fwd.mul(-1)}) {
+            Terrain.Hit sideWall=world.ray(chest,chest.add(dir.mul(2.4)));
+            if(sideWall!=null && Math.abs(sideWall.normal().y())<.5) {wallContact=true;break;}
+        }
         climbing = in.walk && (wallContact || ceiling || !ground);
         double speed = in.vel.len();
         gaitVelocity=gaitVelocity.lerp(new V(in.vel.x(),0,in.vel.z()),.32);
@@ -625,6 +634,7 @@ public final class Rig {
         }
         ideal = ideal.add(new V(0, climbing ? (upper ? 3.0 : -1.2) : 0, 0));
         if(roofTarget!=null && upper) ideal=roofTarget.add(right.mul(side*.85));
+        if(ceilingContact && roofTarget==null) ideal=in.pos.add(right.mul(side*2.1)).add(fwd.mul(upper?2.1:-1.6)).add(lead).add(V.UP.mul(ceilingY-in.pos.y()));
 
         if (f.stepping) {
             f.t++;
@@ -703,6 +713,22 @@ public final class Rig {
             {chest, chest.sub(fwd.mul(REACH)).add(side.mul(2))},
         };
         Terrain.Hit best = null;
+        if(climbing && roofTarget==null) {
+            Terrain.Hit overhead=world.ray(chest,chest.add(V.UP.mul(4.5)));
+            if(overhead!=null && overhead.normal().y()<-.7) {
+                double score=Double.MAX_VALUE;
+                for(double lateral:new double[]{1.4,2.2,.7}) for(double longitudinal:new double[]{1.8,2.8,.8}) {
+                    V start=chest.add(side.mul(lateral)).add(fwd.mul(i<2?longitudinal:-longitudinal));
+                    if(world.ray(chest,start)!=null) continue;
+                    Terrain.Hit h=world.ray(start,start.add(V.UP.mul(6)));
+                    if(h==null || h.normal().y()>-.7 || root.dist(h.pos())>REACH-1) continue;
+                    boolean occupied=false;
+                    for(int j=0;j<4;j++) if(j!=i && (feet[j].planted||feet[j].stepping) && (feet[j].stepping?feet[j].to:feet[j].at).dist(h.pos())<1.2) occupied=true;
+                    if(!occupied && h.pos().dist(ideal)<score) {best=h;score=h.pos().dist(ideal);}
+                }
+                if(best!=null) return best;
+            }
+        }
         if (climbing) {
             double vertical = i < 2 ? 3.8 : -0.5;
             for (double dy : new double[]{0, 1, -1, 2}) {
@@ -720,6 +746,15 @@ public final class Rig {
             }
         }
         double bestScore = Double.MAX_VALUE;
+        if(climbing) for(V direction:new V[]{side,side.add(fwd).norm(),side.sub(fwd).norm(),fwd.mul(-1)}) {
+            V start=chest.add(V.UP.mul(i<2?2.4:-.5));
+            if(world.ray(chest,start)!=null) continue;
+            Terrain.Hit h=world.ray(start,start.add(direction.mul(5)));
+            if(h==null || Math.abs(h.normal().y())>.5 || root.dist(h.pos())>REACH-1) continue;
+            boolean occupied=false;
+            for(int j=0;j<4;j++) if(j!=i && (feet[j].planted||feet[j].stepping) && (feet[j].stepping?feet[j].to:feet[j].at).dist(h.pos())<1.2) occupied=true;
+            if(!occupied && h.pos().dist(ideal)+.5<bestScore) {best=h;bestScore=h.pos().dist(ideal)+.5;}
+        }
         for (V[] r : rays) {
             Terrain.Hit h = world.ray(r[0], r[1]);
             if (h == null || root.dist(h.pos()) > REACH - 0.5) continue;
