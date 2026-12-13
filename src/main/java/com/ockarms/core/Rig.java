@@ -18,6 +18,8 @@ public final class Rig {
         public double releaseRadius;
         public int leapAge = -1;
         public double holdRadius = 0.5;
+        public V holdSide;
+        public double holdHeight = 1;
         public int strikeAge = -1, strikeArm = 0, throwAge = -1;
     }
 
@@ -114,14 +116,18 @@ public final class Rig {
                 bend = dir.mul(-1);
             } else if (holding) {
                 V toward = in.hold.sub(chest).norm();
-                V flank = right.mul(side * Math.max(0.18, in.holdRadius * 0.8));
-                target = in.hold.add(flank).sub(toward.mul(in.holdRadius * 0.4));
+                V axis = in.holdSide == null ? right : in.holdSide;
+                if (axis.dot(right) < 0) axis = axis.mul(-1);
+                boolean pair = in.holdRadius > 0.55;
+                V contact = pair ? axis.mul(side) : toward.mul(-1);
+                target = in.hold.add(contact.mul(in.holdRadius + 0.20));
+                double gripOpen = Math.max(0.08, Math.min(0.85, in.holdRadius * 0.65 + in.holdHeight * 0.07));
                 bend = right.mul(side).add(V.UP.mul(0.3)).norm();
-                snap = 0.8; open = 0.25;
+                snap = 0.8; open = gripOpen;
                 if (in.grabAge >= 0 && in.grabAge < 3) {
                     target = root.add(out.mul(1.5)).sub(toward.mul(0.5)); snap = 0.85; open = 1;
                 } else if (in.grabAge >= 3 && in.grabAge < 7) {
-                    snap = 0.98; open = in.grabAge < 5 ? 1 : 0.08;
+                    snap = 0.98; open = in.grabAge < 5 ? 1 : gripOpen;
                 }
                 if (in.throwAge >= 0 && in.throwAge < 5) {
                     target = root.sub(in.look.mul(1.8)).add(V.UP.mul(1.4)).add(right.mul(side));
@@ -174,6 +180,9 @@ public final class Rig {
                 open *= ease;
             }
             arm.update(root, out, target, bend, snap, open, carry, world);
+            if (holding && (in.grabAge < 0 || in.grabAge >= 3) && in.throwAge < 0) {
+                arm.facing = arm.facing.lerp(in.hold.sub(arm.tip).norm(), 0.65).norm();
+            }
         }
         if (in.walk && extend > 0.6 && in.hold == null && in.zip == null && in.strike == null) {
             if (!climbing) {
