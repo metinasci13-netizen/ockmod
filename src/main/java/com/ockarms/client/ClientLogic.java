@@ -289,6 +289,16 @@ public final class ClientLogic {
         if (want.lengthSqr() > 1) want = want.normalize();
         want = want.scale(speed);
         double up = p.input.jumping ? 1 : p.input.shiftKeyDown ? -1 : 0;
+        if(vis.rig.roofPull!=null && f>0 && !p.input.shiftKeyDown && vis.emergency==0) {
+            V top=vis.rig.roofPull;
+            double dy=top.y()+1.1-p.getY();
+            Vec3 toward=new Vec3(top.x()-p.getX(),0,top.z()-p.getZ());
+            Vec3 pull=dy>.15?new Vec3(0,Math.min(.48,Math.max(.15,dy*.35)),0):toward.scale(Math.min(.32/Math.max(.01,toward.length()),.65)).add(0,.08,0);
+            if(p.level().noCollision(p,p.getBoundingBox().move(pull))) {
+                p.setDeltaMovement(p.getDeltaMovement().lerp(pull,.45));
+                p.resetFallDistance();wallHoldY=Double.NaN;return;
+            }
+        }
         if (climbing) {
             double vy = want.y + up * 0.55;
             if (vis.rig.wallContact && f == 0 && s == 0 && up == 0) vy = 0;
