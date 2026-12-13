@@ -42,7 +42,7 @@ public final class ServerLogic {
         int holdViewTick = -100;
         int grabDelay, clawMask, manualMask, bladeMask, strikeArm, strikeMode, holdMask, attackMask;
         Entity held, held2, strike, thrown;
-        int holdMask2, slamTimer=-1;
+        int holdMask2, slamTimer=-1, radialCooldown;
         boolean held2NoGravity, held2NoAi;
         boolean heldNoGravity, heldNoAi;
         double holdDistance = 2.5;
@@ -86,6 +86,12 @@ public final class ServerLogic {
         if (!HarnessItem.wearing(p) || p.isSpectator()) return;
         Data d = data(p);
         if (!d.deployed) return;
+        if(d.strikeTimer>=0 && d.strikeMode==4) return;
+        if(type==6){
+            if(d.radialCooldown>0 || d.walk || d.zip!=null || d.held!=null || d.strikeTimer>=0)return;
+            d.radialCooldown=80;d.strikeMode=4;d.attackMask=15;d.strikeTimer=0;d.strikeSeq++;d.strike=null;d.emptyTarget=p.position().add(0,1,0);d.emptyGrab=false;
+            sound(p,SoundEvents.PISTON_CONTRACT,.7f);sync(p,d);return;
+        }
         if (type >= 10 && type < 18) {
             int arm=(type-10)%4, bit=1<<arm;
             if(type<14) { d.manualMask|=bit; d.clawMask^=bit; }
@@ -232,8 +238,10 @@ public final class ServerLogic {
                 }
             }
         }
+        if(d.radialCooldown>0)d.radialCooldown--;
         if (d.strikeTimer >= 0) {
             d.strikeTimer++;
+            if(d.strikeMode==4 && d.strikeTimer==9 && worn && d.deployed && !d.walk) radial(p);
             Entity t = d.strike;
             if (d.strikeTimer == (d.strikeMode>=2?9:6) && worn && d.deployed && t != null && t.isAlive() && t.level()==p.level() && t.distanceTo(p) < STRIKE_RANGE + 1 && mayHarm(p, t) && p.hasLineOfSight(t) && freeArm(p,d,d.strikeArm)) {
                 t.hurt(p.damageSources().playerAttack(p), d.strikeMode>=2?17f:(d.bladeMask&d.attackMask)!=0?13f:9f);
@@ -255,6 +263,14 @@ public final class ServerLogic {
         if (changed || (worn && p.tickCount % 20 == 0)) sync(p, d);
     }
 
+    private static void radial(ServerPlayer p){
+        for(var e:p.level().getEntitiesOfClass(net.minecraft.world.entity.Mob.class,p.getBoundingBox().inflate(7,3,7),m->m.isAlive() && (m instanceof net.minecraft.world.entity.monster.Enemy || m.getTarget()==p))){
+            Vec3 delta=e.position().subtract(p.position()); double dist=Math.sqrt(delta.x*delta.x+delta.z*delta.z);if(dist>7 || !p.hasLineOfSight(e))continue;
+            Vec3 away=dist<.01?p.getLookAngle():new Vec3(delta.x,0,delta.z).normalize();e.hurt(p.damageSources().playerAttack(p),10f);e.setDeltaMovement(away.scale(2.1).add(0,.85,0));e.hurtMarked=true;e.hasImpulse=true;
+        }
+        ServerLevel level=(ServerLevel)p.level();for(int i=0;i<48;i++){double a=i*Math.PI/24;level.sendParticles(net.minecraft.core.particles.ParticleTypes.CLOUD,p.getX()+Math.cos(a)*5,p.getY()+1.2,p.getZ()+Math.sin(a)*5,2,.18,.15,.18,.08);}
+        sound(p,SoundEvents.IRON_GOLEM_ATTACK,.65f);
+    }
     private static void hold(ServerPlayer p, Data d, Entity e) {
         Vec3 eye = p.getEyePosition();
         double distance = Math.max(d.holdDistance, 0.8 + e.getBbWidth() * 0.5);
