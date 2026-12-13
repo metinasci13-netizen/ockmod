@@ -225,12 +225,13 @@ public final class Rig {
                     double clearance=f.stepping?.22+.26*Math.cos(Math.PI*phase)*Math.cos(Math.PI*phase):.48;
                     if(climbing && f.planted) {
                         V direct=f.at.sub(root).norm();
-                        walkingOut=walkingOut.lerp(direct,.32).norm();
+                        V stableOut=direct.add(f.normal.mul(.35)).add(V.UP.mul(upper?.35:-.25)).norm();
+                        walkingOut=stableOut;
                     }
                     V wrist=f.at.add(n.mul(clearance));
                     arm.update(root, walkingOut, wrist, n, 1, claw, carry, world);
                     if(f.planted) arm.plantedGrip(f.at,n,world);
-                    arm.flexWalk(right.mul(side), (climbing && speed < 0.045 && !f.stepping ? 0 : age * 0.15) + i * 1.7, f.stepping ? Math.sin(Math.PI * f.t / f.dur) : 0, climbing, world);
+                    arm.flexWalk(climbing && f.planted ? f.normal : right.mul(side), (climbing && !f.stepping ? 0 : age * 0.15) + i * 1.7, f.stepping ? Math.sin(Math.PI * f.t / f.dur) : 0, climbing, world);
                     continue;
                 }
             } else {
@@ -686,7 +687,7 @@ public final class Rig {
         if(roofTarget!=null && !upper && f.planted && roofPull==null && root.dist(f.at)<REACH-1.5) return;
         if(climbing && f.planted && roofTarget==null && speed>.045) {
             if(ceilingContact && f.normal.y()>-.7) far=true;
-            if(f.at.sub(chest).dot(right.mul(side))<-.6) far=true;
+            if(f.at.sub(chest).dot(right.mul(side))<-.6 && root.dist(f.at)>6.5) far=true;
         }
         if (!far || (f.planted && otherGroupStepping(i))) return;
         if(climbing && f.planted) {
