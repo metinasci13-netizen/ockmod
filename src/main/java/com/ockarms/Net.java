@@ -16,7 +16,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 public final class Net {
     public static final int GRAB = 0, THROW = 1, STRIKE = 2, GRAB_NEAR = 3, GRAB_FAR = 4;
     private static final SimpleChannel CH = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(OckArms.ID, "main"), () -> "3", "3"::equals, "3"::equals);
+            new ResourceLocation(OckArms.ID, "main"), () -> "4", "4"::equals, "4"::equals);
 
     /** Istemci -> sunucu: tus eylemi */
     public record Action(int type) {
@@ -48,13 +48,13 @@ public final class Net {
     }
 
     /** Sunucu -> istemciler: animasyon durumu */
-    public record State(int player, boolean deployed, boolean walk, Vec3 zip, int held, int strike, int strikeSeq, int throwSeq, Vec3 emptyTarget, boolean emptyGrab) {
+    public record State(int player, boolean deployed, boolean walk, Vec3 zip, int held, int strike, int strikeSeq, int throwSeq, Vec3 emptyTarget, boolean emptyGrab, int gripLeft, int gripRight, int repairLeft, int repairRight, int resistSeq) {
         void write(FriendlyByteBuf b) {
             b.writeInt(player); b.writeBoolean(deployed); b.writeBoolean(walk); writeVec(b, zip);
-            b.writeInt(held); b.writeInt(strike); b.writeInt(strikeSeq); b.writeInt(throwSeq); writeVec(b, emptyTarget); b.writeBoolean(emptyGrab);
+            b.writeInt(held); b.writeInt(strike); b.writeInt(strikeSeq); b.writeInt(throwSeq); writeVec(b, emptyTarget); b.writeBoolean(emptyGrab); b.writeVarInt(gripLeft); b.writeVarInt(gripRight); b.writeVarInt(repairLeft); b.writeVarInt(repairRight); b.writeVarInt(resistSeq);
         }
         static State read(FriendlyByteBuf b) {
-            return new State(b.readInt(), b.readBoolean(), b.readBoolean(), readVec(b), b.readInt(), b.readInt(), b.readInt(), b.readInt(), readVec(b), b.readBoolean());
+            return new State(b.readInt(), b.readBoolean(), b.readBoolean(), readVec(b), b.readInt(), b.readInt(), b.readInt(), b.readInt(), readVec(b), b.readBoolean(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readVarInt());
         }
         void handle(Supplier<NetworkEvent.Context> c) {
             DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> com.ockarms.client.ClientLogic.receive(this));
