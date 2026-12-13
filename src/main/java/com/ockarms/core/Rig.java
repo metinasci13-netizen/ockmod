@@ -20,8 +20,6 @@ public final class Rig {
         public double holdRadius = 0.5;
         public V holdSide;
         public double holdHeight = 1;
-        public double struggle;
-        public int resistAge=-1, repairLeft, repairRight;
         public int strikeAge = -1, strikeArm = 0, throwAge = -1;
     }
 
@@ -84,8 +82,7 @@ public final class Rig {
             boolean zipping = in.zip != null && upper;
             boolean airborneLeap = in.leapAge >= 8 && in.leapAge < 21;
             boolean releasing = upper && in.releaseTarget != null && in.releaseAge >= 0 && in.releaseAge < 9 && (i == 1 || in.releaseRadius > 0.55) && in.throwAge < 0;
-            boolean repairing = upper && (i==0?in.repairLeft:in.repairRight)>0;
-            boolean walker = !repairing && !releasing && !airborneLeap && in.walk && (!upper || climbing) && extend > 0.6 && !striking && !holding && !zipping ;
+            boolean walker = !releasing && !airborneLeap && in.walk && (!upper || climbing) && extend > 0.6 && !striking && !holding && !zipping ;
 
             if (walker) {
                 walk(i, f, in, world, chest, root, fwd, right, speed);
@@ -103,9 +100,7 @@ public final class Rig {
 
             V target, bend = V.UP;
             double snap = 0.25, open;
-            if (repairing) {
-                target=root.add(out.mul(.85)).add(V.UP.mul(.35)); snap=.65; open=.08;
-            } else if (striking) {
+            if (striking) {
                 int a = in.strikeAge;
                 V dir = in.strike.sub(root).norm();
                 if (a < 4) {            // geri cekil
@@ -129,8 +124,6 @@ public final class Rig {
                 double gripOpen = Math.max(0.08, Math.min(0.85, in.holdRadius * 0.65 + in.holdHeight * 0.07));
                 bend = right.mul(side).add(V.UP.mul(0.3)).norm();
                 snap = 0.8; open = gripOpen;
-                double shake = in.struggle + (in.resistAge>=0 ? .18*(1-in.resistAge/8.0):0);
-                target=target.add(V.UP.mul(Math.sin(age*1.7+i)*shake)).add(right.mul(Math.cos(age*1.3+i)*shake*.5));
                 if (in.grabAge >= 0 && in.grabAge < 3) {
                     target = root.add(out.mul(1.5)).sub(toward.mul(0.5)); snap = 0.85; open = 1;
                 } else if (in.grabAge >= 3 && in.grabAge < 7) {
