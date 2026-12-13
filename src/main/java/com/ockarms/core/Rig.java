@@ -9,7 +9,8 @@ public final class Rig {
         public V pos = V.ZERO, vel = V.ZERO, forward = new V(0, 0, 1), look = new V(0, 0, 1);
         public boolean walk, deployed;
         public int clawMask, manualMask, bladeMask, holdMask, attackMask;
-        public V viewEye;
+        public V viewEye, reactionTarget;
+        public int reaction;
         /** B tusu: ust sag dokunacin elle yonlendirildigi nokta */
         public V point;
         public V zip, hold, strike;
@@ -39,6 +40,8 @@ public final class Rig {
     private V lastLook;
     private final java.util.ArrayDeque<Integer> cinematicQueue=new java.util.ArrayDeque<>();
     private int idleCount;
+    private int reactionKind,reactionAge,reactionCooldown;
+    private V reactionFocus;
     private int idlePartner=-1;
     private double idleStyle;
     private final java.util.ArrayDeque<Integer> idleHistory=new java.util.ArrayDeque<>();
@@ -87,7 +90,15 @@ public final class Rig {
         boolean ceiling = world.ray(chest, chest.add(V.UP.mul(4.5))) != null;
         climbing = in.walk && (wallContact || ceiling || !ground);
         double speed = in.vel.len();
-        boolean quiet = in.deployed && extend>.95 && !in.walk && speed<.045 && in.hold==null && in.strike==null && in.zip==null && in.point==null && in.throwAge<0 && in.releaseAge<0 && (lastLook==null || lastLook.dot(in.look.norm())>.985);
+        if(reactionCooldown>0) reactionCooldown--;
+        if(in.reaction==0 || !in.deployed || in.hold!=null || in.strike!=null || in.zip!=null || in.point!=null) { reactionKind=0; reactionAge=0; }
+        else if((reactionKind==0 && reactionCooldown==0) || in.reaction==6 && reactionKind!=6) { reactionKind=in.reaction; reactionAge=0; reactionFocus=in.reactionTarget; }
+        if(reactionKind!=0) {
+            reactionAge++;
+            if(in.reaction==reactionKind && in.reactionTarget!=null) reactionFocus=reactionFocus==null?in.reactionTarget:reactionFocus.lerp(in.reactionTarget,.22);
+            if(reactionAge>100) { reactionKind=0; reactionCooldown=45; }
+        }
+        boolean quiet = reactionKind==0 && in.deployed && extend>.95 && !in.walk && speed<.045 && in.hold==null && in.strike==null && in.zip==null && in.point==null && in.throwAge<0 && in.releaseAge<0 && (lastLook==null || lastLook.dot(in.look.norm())>.985);
         lastLook=in.look.norm();
         if(!quiet) { idleArm=-1; idlePartner=-1; idleWait=24; }
         else if(idleArm>=0) {
@@ -385,6 +396,53 @@ public final class Rig {
                     snap=.30;
                 }
             }
+            if(reactionKind!=0 && reactionFocus!=null && !walker && !striking && !holding && !zipping && !releasing && (in.bladeMask&(1<<i))==0) {
+                double t=reactionAge/100.0;
+                double delay=(i==1?0:i==0?.06:i==2?.12:.18);
+                double blend=idleRamp(t,delay,delay+.14)*(1-idleRamp(t,.78,1));
+                V focus=reactionFocus, toward=focus.sub(chest).norm();
+                V eye=in.viewEye!=null?in.viewEye:in.pos.add(V.UP.mul(1.62));
+                V pose=target;
+                double gesture=.3;
+                boolean active=true;
+                switch(reactionKind) {
+                    case 1,7 -> {
+                        double reach=reactionKind==7?3.7:2.8;
+                        pose=chest.add(toward.mul(reach)).add(right.mul(side*(upper?1.45:1.85))).add(V.UP.mul(upper?1.35:-.55));
+                        gesture=.75+.15*Math.sin(reactionAge*.18+i);
+                    }
+                    case 2 -> {
+                        active=i==2 || (in.walk && i==0);
+                        pose=focus.sub(toward.mul(.85)).add(right.mul(side*.55)).add(V.UP.mul(.65+.15*Math.sin(reactionAge*.15)));
+                        gesture=.25+.35*Math.sin(reactionAge*.12)*Math.sin(reactionAge*.12);
+                    }
+                    case 4 -> {
+                        pose=chest.add(fwd.mul(upper?-.8:2.6)).add(right.mul(side*1.8)).add(V.UP.mul(upper?1.8:-2.0));
+                        gesture=upper?.65:.35;
+                    }
+                    case 5 -> {
+                        V scan=fwd.mul(upper?1:-.6).add(right.mul(side*(1.0+.35*Math.sin(reactionAge*.08+i)))).norm();
+                        pose=chest.add(scan.mul(3.5)).add(V.UP.mul(upper?1.3:-.6));
+                        focus=pose.add(scan.mul(3)); gesture=.45;
+                    }
+                    case 6 -> {
+                        double flinch=idlePulse(t,0,.25);
+                        pose=eye.add(toward.mul(2.2-flinch)).add(right.mul(side*(upper?1.15:1.8))).add(V.UP.mul(upper?.85:-.75));
+                        gesture=.85*(1-flinch);
+                    }
+                    case 8 -> {
+                        pose=chest.add(right.mul(side*2.3)).sub(fwd.mul(.65)).add(V.UP.mul(upper?1.9:.7));
+                        gesture=.12;
+                    }
+                }
+                if(active && world.ray(root,pose)==null && world.ray(target,pose)==null) {
+                    target=target.lerp(pose,blend);
+                    idleFacing=focus.sub(target).norm(); idleBlend=blend; bodyGesture=.85*blend;
+                    out=out.add(right.mul(side*.7*blend)).norm();
+                    if((in.manualMask&(1<<i))==0) open=open+(gesture-open)*blend;
+                    snap=.32;
+                }
+            }
             if (ease < 1) {
                 target = root.add(out.mul(0.2)).lerp(target, ease);
                 open *= ease;
@@ -410,9 +468,10 @@ public final class Rig {
                     arms[a].tip = p[Tentacle.N-1];
                 }
             }
-            separateArms(world, right);
+            separateArms(world, right,false);
             if (climbing) for (Tentacle arm : arms) arm.smoothBends(world);
         }
+        if(!in.walk && extend>.95 && in.hold==null && in.strike==null && in.zip==null && in.point==null) separateArms(world,right,true);
     }
 
     private static double idleRamp(double t,double start,double end) {
@@ -424,10 +483,10 @@ public final class Rig {
         double u=(t-start)/(end-start); return Math.pow(Math.sin(Math.PI*u),2);
     }
 
-    private void separateArms(Terrain world, V right) {
-        for (int pass = 0; pass < 3; pass++) {
+    private void separateArms(Terrain world, V right, boolean idle) {
+        for (int pass = 0; pass < (idle?4:3); pass++) {
             for (int a = 0; a < 4; a++) {
-                if (a >= 2 && !feet[a].planted && !feet[a].stepping) continue;
+                if (!idle && a >= 2 && !feet[a].planted && !feet[a].stepping) continue;
                 V[] p = arms[a].pos;
                 for (int b = 0; b < 4; b++) {
                     if (a == b) continue;
