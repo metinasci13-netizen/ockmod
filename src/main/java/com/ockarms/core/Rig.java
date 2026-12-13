@@ -262,7 +262,15 @@ public final class Rig {
             V target, bend = V.UP;
             V idleFacing=null; double idleBlend=0, bodyGesture=0;
             double snap = 0.25, open;
-            if (striking) {
+            if (striking && in.strikeMode==4) {
+                double a=in.strikeAge;
+                double angle=(i<2?-.65:2.05)*side + side*Math.max(0,Math.min(1,(a-5)/5))*.65;
+                V radial=fwd.mul(Math.cos(angle)).add(right.mul(Math.sin(angle)));
+                double reach=a<5?1.6+a*.22:a<10?2.7+(a-5)*.86:7-Math.min(5,(a-10)*.65);
+                double lift=a<5?1.5+a*.65:a<10?4.75-(a-5)*.55:2.0-(a-10)*.15;
+                target=root.add(radial.mul(reach)).add(V.UP.mul(lift));
+                bend=V.UP.add(right.mul(side*.7)).sub(fwd.mul(.5)).norm();snap=.95;open=.9;
+            } else if (striking) {
                 int a = in.strikeAge - (in.strikeMode>=2?3:0);
                 V dir = in.strike.sub(root).norm();
                 if (a < 4) {            // geri cekil
