@@ -84,11 +84,11 @@ public final class Rig {
             }
         } else if(--idleWait<=0) {
             idleArm=idleRandom.nextInt(4);
-            do { idleKind=idleRandom.nextInt(20); } while(idleHistory.contains(idleKind));
+            do { idleKind=(idleRandom.nextInt(3)==0?20+idleRandom.nextInt(5):idleRandom.nextInt(20)); } while(idleHistory.contains(idleKind));
             idleHistory.addLast(idleKind); if(idleHistory.size()>5) idleHistory.removeFirst();
             idlePartner=idleKind>=7?(idleArm^(1+idleRandom.nextInt(3))):-1;
             idleStyle=.75+idleRandom.nextDouble()*.5;
-            idleAge=0; idleDuration=75+idleRandom.nextInt(65);
+            idleAge=0; idleDuration=idleKind>=20?160+idleRandom.nextInt(65):75+idleRandom.nextInt(65);
             if((in.bladeMask&((1<<idleArm)|(idlePartner>=0?1<<idlePartner:0)))!=0) { idleArm=-1; idlePartner=-1; idleWait=40; }
         }
 
@@ -125,7 +125,7 @@ public final class Rig {
             }
 
             V target, bend = V.UP;
-            V idleFacing=null; double idleBlend=0;
+            V idleFacing=null; double idleBlend=0, bodyGesture=0;
             double snap = 0.25, open;
             if (striking) {
                 int a = in.strikeAge - (in.strikeMode>=2?3:0);
@@ -208,7 +208,7 @@ public final class Rig {
                 if (in.viewEye == null || (!upper && in.walk)) target = target.sub(in.vel.mul(1.2));
                 open = (in.manualMask&(1<<i))!=0 ? ((in.clawMask&(1<<i))!=0?1:0) : 0.3;
                 if(arm.blade>.1) open=Math.max(open,.65);
-                if(quiet && idleArm>=0 && (in.bladeMask&(1<<i))==0 && (idleArm==i || idlePartner==i || idleKind==19)) {
+                if(quiet && idleArm>=0 && (in.bladeMask&(1<<i))==0 && (idleArm==i || idlePartner==i || idleKind>=19)) {
                     double t=(double)idleAge/idleDuration;
                     idleBlend=Math.pow(Math.sin(Math.PI*t),2);
                     V aim=in.look.norm(), cr=aim.cross(V.UP).norm(), cu=cr.cross(aim).norm();
@@ -247,6 +247,50 @@ public final class Rig {
                             gesture=.25+.65*phase*(.65+.35*pulse);
                             if(idleKind==13&&!partner) gesture=.15+.8*lead;
                         }
+                        case 20,21,22,23,24 -> {
+                            int role=(i-idleArm+4)%4;
+                            double h=upper?1:-1;
+                            V home=eye.add(aim.mul(3.2)).add(cr.mul(side*1.7)).add(cu.mul(h*.95));
+                            double enter=idleRamp(t,.03+role*.045,.24+role*.045);
+                            double exit=1-idleRamp(t,.78,.98);
+                            idleBlend=enter*exit;
+                            V speaker=eye.add(aim.mul(2.8)).add(cr.mul((idleArm%2==0?-1:1)*1.1)).add(cu.mul(idleArm<2?.85:-.85));
+                            double talk=idlePulse(t,.28+role*.09,.48+role*.09);
+                            if(idleKind==20) {
+                                curious=eye.add(aim.mul(2.8+.35*role)).add(cr.mul(side*(1.05+.2*role))).add(cu.mul(h*(.8+.12*role)));
+                                idleFacing=(t<.62 && role!=0?speaker:eye).sub(curious).norm();
+                                gesture=.2+.75*talk*(.7+.3*pulse);
+                                bodyGesture=.7*idleBlend;
+                            } else if(idleKind==21) {
+                                double lunge=idlePulse(t,.23,.48), recoil=idlePulse(t,.36,.65), mediate=idlePulse(t,.46,.77);
+                                if(role==0) { curious=home.add(cr.mul(-side*.85*lunge)).add(cu.mul(.6*lunge)); gesture=.35+.6*lunge; }
+                                else if(role==1) { curious=home.add(cr.mul(side*.75*recoil)).add(aim.mul(.7*recoil)); gesture=.2+.7*recoil; }
+                                else if(role==2) { curious=home.add(cr.mul(-side*.55*mediate)).add(cu.mul(-h*.55*mediate)); gesture=.85*mediate; }
+                                else curious=home.add(aim.mul(.35*recoil));
+                                idleFacing=speaker.sub(curious).norm();
+                                if(role==0) idleFacing=cr.mul(-side).add(cu.mul(-.2)).norm();
+                                if(role==0 && (in.manualMask&(1<<i))==0) arm.blade=Math.max(arm.blade,lunge*.85);
+                                bodyGesture=(role==0?lunge:role==1?recoil:mediate)*.9;
+                            } else if(idleKind==22) {
+                                double lean=idlePulse(t,.12,.83);
+                                curious=role==0?eye.add(aim.mul(2.15)).add(cr.mul(side*.8)).add(cu.mul(h*.6+.25*wave)):home.add(aim.mul(-.45*lean));
+                                idleFacing=(role==0?eye:speaker).sub(curious).norm();
+                                gesture=role==0?.25+.6*talk:.12;
+                                bodyGesture=role==0?lean:0;
+                            } else if(idleKind==23) {
+                                double stretch=idlePulse(t,.08+role*.1,.58+role*.1);
+                                curious=home.add(cr.mul(side*2.1*stretch)).add(cu.mul(h*1.2*stretch)).sub(aim.mul(1.1*stretch));
+                                idleFacing=cr.mul(side).add(cu.mul(h*.65)).norm();
+                                gesture=.2+.75*stretch; bodyGesture=stretch;
+                            } else {
+                                double alert=idlePulse(t,.08+role*.08,.65+role*.08);
+                                curious=home.add(cr.mul(side*1.2*alert)).sub(aim.mul(2.1*alert)).add(cu.mul(h*.6*alert));
+                                idleFacing=aim.mul(-1).add(cr.mul(side*.85)).add(cu.mul(h*.3)).norm();
+                                gesture=.2+.7*alert; bodyGesture=alert;
+                            }
+                            out=out.add(cr.mul(side*bodyGesture*.8)).add(cu.mul(h*bodyGesture*.5)).norm();
+                            bend=bend.add(cr.mul(side*bodyGesture)).norm();
+                        }
                         case 19 -> {
                             double scan=idlePulse(t,.04+i*.13,.45+i*.13);
                             curious=target.add(cr.mul(side*.8*scan)).add(cu.mul((upper?.55:-.35)*scan)).add(aim.mul(.5*scan));
@@ -276,6 +320,7 @@ public final class Rig {
                 open *= ease;
             }
             arm.update(root, out, target, bend, snap, open, carry, world);
+            if(bodyGesture>.01) arm.flexWalk(right.mul(side),age*.12+i*1.7,bodyGesture,false,world);
             if(idleFacing!=null) arm.facing=arm.facing.lerp(idleFacing,idleBlend*.8).norm();
             if (holding && (in.grabAge < 0 || in.grabAge >= 3) && in.throwAge < 0) {
                 arm.facing = arm.facing.lerp(in.hold.sub(arm.tip).norm(), 0.65).norm();
@@ -298,6 +343,10 @@ public final class Rig {
             separateArms(world, right);
             if (climbing) for (Tentacle arm : arms) arm.smoothBends(world);
         }
+    }
+
+    private static double idleRamp(double t,double start,double end) {
+        double u=Math.max(0,Math.min(1,(t-start)/(end-start))); return u*u*(3-2*u);
     }
 
     private static double idlePulse(double t,double start,double end) {
