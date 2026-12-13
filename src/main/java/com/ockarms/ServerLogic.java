@@ -38,7 +38,7 @@ public final class ServerLogic {
         Vec3 zip, holdEye, holdLook, emptyTarget;
         boolean emptyGrab;
         int holdViewTick = -100;
-        int grabDelay;
+        int grabDelay, clawMask, manualMask, bladeMask;
         Entity held, strike, thrown;
         boolean heldNoGravity, heldNoAi;
         double holdDistance = 2.5;
@@ -56,7 +56,7 @@ public final class ServerLogic {
         if (!HarnessItem.wearing(p)) return;
         Data d = data(p);
         d.deployed = deployed;
-        if (!deployed) release(d);
+        if (!deployed) { release(d); d.bladeMask=0; d.manualMask=0; d.clawMask=0; }
         d.walk = walk;
         d.zip = zip != null && zip.distanceTo(p.getEyePosition()) <= 14.1 ? zip : null;
         sync(p, d);
@@ -77,7 +77,12 @@ public final class ServerLogic {
         if (!HarnessItem.wearing(p) || p.isSpectator()) return;
         Data d = data(p);
         if (!d.deployed) return;
-        if (type == Net.GRAB) {
+        if (type >= 10 && type < 18) {
+            int arm=(type-10)%4, bit=1<<arm;
+            if(type<14) { d.manualMask|=bit; d.clawMask^=bit; }
+            else d.bladeMask^=bit;
+            sound(p,SoundEvents.PISTON_CONTRACT,1.5f);
+        } else if (type == Net.GRAB) {
             if (d.held != null) { release(d); sound(p, SoundEvents.PISTON_EXTEND, 1.5f); }
             else { grab(p, d); if (d.held == null && d.strikeTimer < 0) emptyAction(p, d, true); }
         } else if ((type == Net.GRAB_NEAR || type == Net.GRAB_FAR) && d.held != null) {
@@ -255,7 +260,7 @@ public final class ServerLogic {
     private static void sync(ServerPlayer p, Data d) {
         Net.broadcast(p, new Net.State(p.getId(), d.deployed, d.walk, d.zip,
                 d.held == null ? -1 : d.held.getId(), d.strike == null ? -1 : d.strike.getId(),
-                d.strikeSeq, d.throwSeq, d.emptyTarget, d.emptyGrab));
+                d.strikeSeq, d.throwSeq, d.emptyTarget, d.emptyGrab, d.clawMask, d.manualMask, d.bladeMask));
     }
 
     private static void sound(ServerPlayer p, net.minecraft.sounds.SoundEvent s, float pitch) {
