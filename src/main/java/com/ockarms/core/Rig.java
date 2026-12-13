@@ -21,7 +21,7 @@ public final class Rig {
         public double releaseRadius;
         public int leapAge = -1;
         public double holdRadius = 0.5;
-        public V holdSide;
+        public V holdSide,hold2; public int holdMask2; public double holdRadius2,holdHeight2;
         public double holdHeight = 1;
         public int strikeAge = -1, strikeArm = 0, strikeMode, throwAge = -1;
     }
@@ -198,7 +198,7 @@ public final class Rig {
             V[] tips = new V[4];
             for (int i = 0; i < 4; i++) {
                 boolean busy = in.strike != null && in.strikeAge >= 0 && in.strikeAge < STRIKE_TICKS && (in.attackMask & (1 << i)) != 0;
-                if ((in.holdMask & (1 << i)) != 0 && (in.hold != null || in.releaseAge >= 0)) busy = true;
+                if (((in.holdMask & (1 << i)) != 0 && (in.hold != null || in.releaseAge >= 0)) || (in.hold2!=null && (in.holdMask2&(1<<i))!=0)) busy = true;
                 free[i] = !busy;
                 tips[i] = arms[i].tip.len() > 0 ? arms[i].tip : in.pos;
             }
@@ -214,7 +214,8 @@ public final class Rig {
             V out = right.mul(side * 0.8).add(V.UP.mul(upper ? 0.7 : -0.15)).sub(fwd.mul(0.6)).norm();
 
             boolean striking = in.strike != null && in.strikeAge >= 0 && in.strikeAge < STRIKE_TICKS && (in.attackMask&(1<<i))!=0;
-            boolean holding = in.hold != null && (in.holdMask&(1<<i))!=0;
+            boolean secondHold=in.hold2!=null&&(in.holdMask2&(1<<i))!=0;
+            boolean holding = secondHold || in.hold != null && (in.holdMask&(1<<i))!=0;
             boolean zipping = in.zip != null && upper;
             boolean airborneLeap = in.leapAge >= 8 && in.leapAge < 21;
             boolean releasing = (in.holdMask&(1<<i))!=0 && in.releaseTarget != null && in.releaseAge >= 0 && in.releaseAge < 9 && in.throwAge < 0;
@@ -277,13 +278,14 @@ public final class Rig {
                 if(arm.blade>.5) open=.65;
                 bend = dir.mul(-1);
             } else if (holding) {
-                V toward = in.hold.sub(chest).norm();
+                V grip=secondHold?in.hold2:in.hold; double radius=secondHold?in.holdRadius2:in.holdRadius, height=secondHold?in.holdHeight2:in.holdHeight;
+                V toward = grip.sub(chest).norm();
                 V axis = in.holdSide == null ? right : in.holdSide;
                 if (axis.dot(right) < 0) axis = axis.mul(-1);
-                boolean pair = in.holdRadius > 0.55;
+                boolean pair = radius > 0.55;
                 V contact = pair ? axis.mul(side) : toward.mul(-1);
-                target = in.hold.add(contact.mul(in.holdRadius + 0.20));
-                double gripOpen = Math.max(0.08, Math.min(0.85, in.holdRadius * 0.65 + in.holdHeight * 0.07));
+                target = grip.add(contact.mul(radius + 0.20));
+                double gripOpen = Math.max(0.08, Math.min(0.85, radius * 0.65 + height * 0.07));
                 bend = right.mul(side).add(V.UP.mul(0.3)).norm();
                 snap = 0.8; open = gripOpen;
                 if (in.grabAge >= 0 && in.grabAge < 3) {
