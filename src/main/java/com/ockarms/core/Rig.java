@@ -3,7 +3,7 @@ package com.ockarms.core;
 /** Dort dokunacin beyni: adim atma, tirmanma, bos durus, kavrama, saldiri. */
 public final class Rig {
     public static final double REACH = 10.0;
-    public static final int STRIKE_TICKS = 14, THROW_TICKS = 12;
+    public static final int STRIKE_TICKS = 18, THROW_TICKS = 12;
 
     public static final class In {
         public V pos = V.ZERO, vel = V.ZERO, forward = new V(0, 0, 1), look = new V(0, 0, 1);
@@ -21,7 +21,7 @@ public final class Rig {
         public double holdRadius = 0.5;
         public V holdSide;
         public double holdHeight = 1;
-        public int strikeAge = -1, strikeArm = 0, throwAge = -1;
+        public int strikeAge = -1, strikeArm = 0, strikeMode, throwAge = -1;
     }
 
     private static final class Foot {
@@ -105,18 +105,19 @@ public final class Rig {
             V target, bend = V.UP;
             double snap = 0.25, open;
             if (striking) {
-                int a = in.strikeAge;
+                int a = in.strikeAge - (in.strikeMode==2?3:0);
                 V dir = in.strike.sub(root).norm();
                 if (a < 4) {            // geri cekil
-                    target = root.sub(dir.mul(1.2)).add(right.mul(side * 1.4)).add(V.UP.mul(0.8));
+                    target = root.sub(dir.mul(in.strikeMode==2?2.4:1.2)).add(right.mul(side * 1.4)).add(V.UP.mul(0.8));
                     snap = 0.5; open = 1;
                 } else if (a < 8) {     // ileri firla
-                    target = in.strike;
-                    snap = 0.95; open = in.emptyGrab ? (a < 6 ? 1 : 0.1) : (a < 6 ? 1 : 0);
+                    target = in.strike.sub(dir.mul(in.strikeMode==1?.65:.15));
+                    snap = in.strikeMode==1?1:0.95; open = in.emptyGrab ? (a < 6 ? 1 : 0.1) : (a < 6 ? 1 : 0);
                 } else {                // toparlan
                     target = root.add(dir.mul(2.0)).add(out.mul(1.0));
                     open = 0.3;
                 }
+                if(in.strikeMode==1) open=.65;
                 bend = dir.mul(-1);
             } else if (holding) {
                 V toward = in.hold.sub(chest).norm();
