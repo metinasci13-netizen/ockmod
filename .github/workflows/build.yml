@@ -17,7 +17,7 @@ jobs:
           name: mod
           path: build/libs/*.jar
       - name: release
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev/ockarms-1.4'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v1.0.${{ github.run_number }}" build/libs/*.jar --title "Ock Arms 1.0.${{ github.run_number }}" --notes "Forge 1.20.1. Jar dosyasini mods klasorune at."
+        run: gh release create "v1.0.${{ github.run_number }}" --target "${{ github.sha }}" ${{ github.ref != 'refs/heads/main' && '--prerelease' || '' }} build/libs/*.jar --title "Ock Arms 1.0.${{ github.run_number }}" --notes "Forge 1.20.1. Jar dosyasini mods klasorune at."

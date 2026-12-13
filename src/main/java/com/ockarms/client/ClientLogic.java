@@ -329,6 +329,11 @@ public final class ClientLogic {
             if (p.horizontalCollision && !p.input.shiftKeyDown) vy = 0.5;
             want = new Vec3(want.x, Math.max(-0.8, Math.min(0.8, vy)), want.z);
         }
+        if (climbing && vis.rig.wallClimb) {
+            // Kollarin yetisebilecegi hiz
+            double cap = p.isSprinting() ? 0.28 : 0.19, k = vis.rig.climbPace();
+            want = new Vec3(want.x * k, Math.max(-cap, Math.min(cap, want.y)) * k, want.z * k);
+        }
         if (climbing && vis.rig.wallContact && f == 0 && s == 0 && up == 0) {
             if (Double.isNaN(wallHoldY)) wallHoldY = p.getY();
             double correction = Math.max(-0.25, Math.min(0.25, (wallHoldY - p.getY()) * 0.65));

@@ -61,6 +61,10 @@ public final class Rig {
     private V gaitVelocity=V.ZERO;
     private V gaitForward;
     public V roofPull;
+    private final ClimbController climber = new ClimbController();
+    /** true: duz duvarda, yeni tirmanma sistemi calisiyor */
+    public boolean wallClimb;
+    public double climbPace() { return climber.pace; }
     private int roofCooldown;
     /** 0 = sirtta katli, 1 = tam acik */
     public double extend;
@@ -188,6 +192,19 @@ public final class Rig {
             if((in.bladeMask&((1<<idleArm)|(idlePartner>=0?1<<idlePartner:0)))!=0) { idleArm=-1; idlePartner=-1; idleWait=40; }
         }
 
+        wallClimb = false;
+        if (in.walk && climbing && !ceiling && roofTarget == null && extend > 0.6 && in.zip == null && in.leapAge < 0) {
+            boolean[] free = new boolean[4];
+            V[] tips = new V[4];
+            for (int i = 0; i < 4; i++) {
+                boolean busy = in.strike != null && in.strikeAge >= 0 && in.strikeAge < STRIKE_TICKS && (in.attackMask & (1 << i)) != 0;
+                if ((in.holdMask & (1 << i)) != 0 && (in.hold != null || in.releaseAge >= 0)) busy = true;
+                free[i] = !busy;
+                tips[i] = extend > 0 && arms[i].tip.len() > 0 ? arms[i].tip : in.pos;
+            }
+            wallClimb = climber.update(in.pos, fwd, in.vel, free, tips, world);
+        } else climber.reset();
+
         for (int i = 0; i < 4; i++) {
             Tentacle arm = arms[i];
             Foot f = feet[i];
@@ -206,6 +223,19 @@ public final class Rig {
             arm.blade+=((bladeAllowed && ((in.bladeMask&(1<<i))!=0 || reactionArmed && reactionWeight>.35 && !striking)?1:0)-arm.blade)*.4;
             boolean walker = !releasing && !airborneLeap && in.walk && (!upper || climbing) && extend > 0.6 && !striking && !holding && !zipping ;
 
+            if (walker && wallClimb && (climber.planted(i) || climber.stepping(i))) {
+                V n = climber.normal();
+                boolean moving = climber.stepping(i);
+                V at = moving ? climber.anchor(i) : climber.anchor(i);
+                if (f.stepping && !moving) impactAt[impacts++] = at;
+                f.stepping = moving;
+                f.planted = !moving;
+                f.normal = f.toNormal = n;
+                f.at = f.to = at;
+                V tip = (moving ? climber.tipDuringStep(i) : at).add(n.mul(0.35));
+                arm.follow(climber.shape(root, i, tip), n.mul(-1), moving ? 0.9 : 0.2);
+                continue;
+            }
             if (walker) {
                 walk(i, f, in, world, chest, root, fwd, right, speed);
                 if (f.planted || f.stepping) {
@@ -582,8 +612,8 @@ public final class Rig {
                     arms[a].tip = p[Tentacle.N-1];
                 }
             }
-            separateArms(world, right,false);
-            if (climbing) {for (Tentacle arm : arms) arm.smoothBends(world); separateArms(world,right,false);}
+            if (!wallClimb) separateArms(world, right,false);
+            if (climbing && !wallClimb) {for (Tentacle arm : arms) arm.smoothBends(world); separateArms(world,right,false);}
         }
         if(!in.walk && extend>.95 && in.hold==null && in.strike==null && in.zip==null && in.point==null) separateArms(world,right,true);
     }

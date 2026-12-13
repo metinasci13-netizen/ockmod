@@ -86,6 +86,23 @@ public final class Tentacle {
         facing = facing.lerp(tip.sub(pos[N - 4]).norm(), 0.5).norm();
         open += (wantOpen - open) * 0.24;
     }
+    /** ClimbController'in hesapladigi sekle yumusakca gecer; uclar tam yerinde kalir. */
+    public void follow(V[] shape, V faceDirection, double wantOpen) {
+        if (!ready || shape[0].dist(pos[0]) > 12) reset(shape[0], shape[N - 1]);
+        V moved = shape[0].sub(pos[0]);
+        for (int i = 0; i < N; i++) prev[i] = pos[i];
+        prevOpen = open;
+        prevFacing = facing;
+        for (int i = 0; i < N; i++) {
+            pos[i] = i == 0 || i == N - 1 ? shape[i] : pos[i].add(moved).lerp(shape[i], 0.6);
+            vel[i] = V.ZERO;
+        }
+        tip = pos[N - 1];
+        tipVel = V.ZERO;
+        facing = facing.lerp(faceDirection, 0.45).norm();
+        open += (wantOpen - open) * 0.35;
+    }
+
     /** Single persistent climbing chain; endpoints are constrained throughout relaxation. */
     public void updateClimbing(V root,V target,V normal,double wantOpen,Terrain world) {
         if(root.dist(target)>Rig.REACH) target=root.add(target.sub(root).norm().mul(Rig.REACH));
