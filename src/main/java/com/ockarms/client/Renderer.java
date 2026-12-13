@@ -35,6 +35,15 @@ public final class Renderer {
     private static V cameraEye;
 
     @SubscribeEvent
+    public static void playerPose(net.minecraftforge.client.event.RenderPlayerEvent.Pre e) {
+        Player p = e.getEntity();
+        ClientLogic.Visual vis = ClientLogic.VISUALS.get(p.getId());
+        if (vis == null || !vis.walk || !HarnessItem.wearing(p)) return;
+        // Render a stationary limb cycle, leaving head rotation intact.
+        p.walkAnimation.setSpeed(0);
+    }
+
+    @SubscribeEvent
     public static void render(RenderLevelStageEvent e) {
         if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES) return;
         Minecraft mc = Minecraft.getInstance();
