@@ -35,6 +35,7 @@ public final class ServerLogic {
 
     private static final class Data {
         boolean deployed, walk, autoOpened, previousWalk, rescueLatched;
+        float lastRescueHealth=Float.MAX_VALUE;
         int emergency, safeTicks, rescueCooldown, rescueTicks;
         Vec3 zip, holdEye, holdLook, emptyTarget;
         boolean emptyGrab;
@@ -342,8 +343,10 @@ public final class ServerLogic {
         boolean wet=p.isInWater() || p.isEyeInFluid(net.minecraft.tags.FluidTags.WATER);
         boolean drowning=wet && p.getAirSupply()<=60;
         boolean critical=p.getHealth()<=6;
+        boolean newDamage=p.getHealth()<d.lastRescueHealth;
+        d.lastRescueHealth=p.getHealth();
         if(!critical && !drowning) d.rescueLatched=false;
-        if(d.emergency==0 && (wet && (critical || drowning) || critical && !d.rescueLatched && d.rescueCooldown==0)) {
+        if(d.emergency==0 && (wet && (critical || drowning) || critical && (!d.rescueLatched || newDamage))) {
             d.autoOpened=!d.deployed; d.previousWalk=d.walk; d.deployed=true; d.walk=true; d.zip=null;
             d.emergency=wet?2:1; d.safeTicks=0; d.rescueTicks=0; d.rescueLatched=true;
         }
@@ -355,11 +358,11 @@ public final class ServerLogic {
                 Vec3 v=p.getDeltaMovement();
                 p.setDeltaMovement(v.x,Math.max(v.y,.85),v.z); p.hurtMarked=true; d.safeTicks=0;
             } else {
-                boolean threat=!p.level().getEntitiesOfClass(net.minecraft.world.entity.Mob.class,p.getBoundingBox().inflate(16),m->m.isAlive() && (m instanceof net.minecraft.world.entity.monster.Enemy || m.getTarget()==p)).isEmpty();
-                if(p.isInWater() || threat || p.hurtTime>0 || d.rescueTicks<100) d.safeTicks=0;
+                boolean threat=!p.level().getEntitiesOfClass(net.minecraft.world.entity.Mob.class,p.getBoundingBox().inflate(16),m->m.isAlive() && (m instanceof net.minecraft.world.entity.monster.Enemy || m.getTarget()==p) && (Math.abs(m.getY()-p.getY())<4.5 || m instanceof net.minecraft.world.entity.monster.RangedAttackMob && m.hasLineOfSight(p) || m instanceof net.minecraft.world.entity.FlyingMob)).isEmpty();
+                if(p.isInWater() || threat || p.hurtTime>0 || d.rescueTicks<10) d.safeTicks=0;
                 else d.safeTicks++;
             }
-            if(d.safeTicks>=80) {
+            if(d.safeTicks>=20) {
                 d.emergency=0; d.rescueCooldown=600; d.walk=d.previousWalk;
                 if(d.autoOpened) {d.deployed=false;d.walk=false;d.zip=null;release(d);}
                 d.autoOpened=false;
