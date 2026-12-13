@@ -117,15 +117,16 @@ public final class ClimbController {
                 .add(V.UP.mul(upper(i) ? 2.4 : -1.5)).add(lead);
     }
 
+    private V bodyForward = new V(0,0,1);
+    private V bodyPosition = V.ZERO;
     private V root(V pos, int i) {
-        // Kok yuvalari yuzey cercevesine gore: oyuncu 180 donse de yer degistirmez
-        return pos.add(new V(0, upper(i) ? 1.28 : 0.98, 0)).add(normal.mul(ceiling ? 0 : 0.28))
-                .add(right.mul(0.17 * side(i)));
+        return Rig.root(pos,bodyForward,i);
     }
 
     // ---------------------------------------------------------------- tik
 
     public boolean update(V pos, V forward, V velocity, boolean[] free, V[] tips, V roofTarget, Terrain world) {
+        bodyForward=forward.norm(); bodyPosition=pos;
         V chest = pos.add(new V(0, 1.1, 0));
         if (!updateFrame(world, chest, forward, velocity)) {
             reset();
@@ -342,6 +343,13 @@ public final class ClimbController {
     /** 0 = temiz. Diger kollarin govdesine yakinlik ve blok icinden gecis. */
     private double penalty(Terrain world, V[] a, int i) {
         double p = 0;
+        V lateral=bodyForward.cross(V.UP).norm();
+        for(int k=1;k<a.length;k++) {
+            for(int m=0;m<=4;m++) {
+                V rel=a[k-1].lerp(a[k],m*.25).sub(bodyPosition);
+                if(rel.y()>.08 && rel.y()<1.85 && Math.abs(rel.dot(lateral))<.43 && Math.abs(rel.dot(bodyForward))<.25) p+=8;
+            }
+        }
         for (int j = 0; j < 4; j++) {
             if (j == i || shapes[j] == null) continue;
             double gap = gap(a, shapes[j]);
@@ -384,7 +392,7 @@ public final class ClimbController {
         double target = Math.min(10.0, Math.max(Math.max(dist * 1.12, dist + 0.5), 2.8));
         double[] b = BULGE[v];
         V vertical = ceiling ? heading.mul(upper(i) ? 1 : -1) : V.UP.mul(upper(i) ? 1 : -1);
-        V out = right.mul(s * b[0]).add(vertical.mul(b[1])).add(normal.mul(ceiling ? -b[2] * 0.6 : b[2])).norm();
+        V out = bodyForward.mul(-1.35).add(bodyForward.cross(V.UP).norm().mul(s*b[0])).add(vertical.mul(b[1])).norm();
         V in = tipNormal.add(right.mul(s * 0.35)).norm();
         double lo = 0, hi = target;
         V[] curve = null;
