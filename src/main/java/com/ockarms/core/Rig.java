@@ -55,6 +55,16 @@ public final class Rig {
         return n;
     }
 
+    public int supported(V pos, V forward, Terrain world) {
+        int count=0;
+        for(int i=0;i<4;i++) {
+            Foot f=feet[i];
+            if(f.planted && root(pos,forward,i).dist(f.at)<=REACH
+                && world.ray(f.at.add(f.normal.mul(.3)),f.at.sub(f.normal.mul(.3)))!=null) count++;
+        }
+        return count;
+    }
+
     public static V root(V pos, V forward, int i) {
         V right = forward.cross(V.UP).norm();
         double side = (i % 2 == 0) ? -1 : 1;
