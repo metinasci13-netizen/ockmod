@@ -241,8 +241,9 @@ public final class ClimbController {
                 support++;
             }
         }
-        pace = Math.max(0.3, Math.min(1, (7.0 - worst) / 1.5));
-        if (support < 2) pace = Math.min(pace, 0.45);
+        double targetPace = Math.max(0.35, Math.min(1, (7.5 - worst) / 2.0));
+        if (support < 2) targetPace = Math.min(targetPace, support == 0 ? 0.35 : 0.65);
+        pace += (targetPace - pace) * (targetPace < pace ? 0.55 : 0.24);
         return true;
     }
 
