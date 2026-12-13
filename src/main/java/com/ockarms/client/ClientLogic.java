@@ -36,6 +36,7 @@ public final class ClientLogic {
         Vec3 lastHold, emptyTarget;
         int grabAge = -1, releaseAge = -1;
         double lastRadius = 0.5;
+        int resistSeq, resistAge=-1, repairLeft, repairRight;
         boolean emptyGrab;
     }
 
@@ -61,6 +62,8 @@ public final class ClientLogic {
             if (s.held() >= 0) { v.grabAge = 0; v.releaseAge = -1; }
             else { v.releaseAge = 0; v.grabAge = -1; }
         }
+        if(v.resistSeq!=s.resistSeq()) { v.resistSeq=s.resistSeq(); v.resistAge=0; }
+        v.repairLeft=s.repairLeft(); v.repairRight=s.repairRight();
         v.held = s.held();
         v.strike = s.strike();
         v.emptyTarget = s.emptyTarget(); v.emptyGrab = s.emptyGrab();
@@ -292,6 +295,7 @@ public final class ClientLogic {
             double gripY = h > w * 1.5 ? 0.60 : 0.52;
             vis.lastHold = held.position().add(0, h * gripY, 0);
             in.holdHeight = h;
+            in.struggle = held instanceof net.minecraft.world.entity.monster.Enemy ? .12 : .045;
             if (held instanceof net.minecraft.world.entity.animal.Animal) {
                 in.holdSide = v(Vec3.directionFromRotation(0, held.getYRot()).cross(new Vec3(0,1,0)).normalize());
             }
@@ -306,12 +310,15 @@ public final class ClientLogic {
         in.strikeAge = vis.strikeAge;
         in.strikeArm = vis.strikeSeq % 2;
         in.throwAge = vis.throwAge;
+        in.resistAge=vis.resistAge; in.repairLeft=vis.repairLeft; in.repairRight=vis.repairRight;
         in.grabAge = vis.grabAge; in.releaseAge = vis.releaseAge;
         in.releaseTarget = vis.lastHold == null ? null : v(vis.lastHold);
         in.releaseRadius = vis.lastRadius;
 
         vis.rig.tick(in, terrain(p));
         vis.ticked = true;
+        if(vis.resistAge>=0 && ++vis.resistAge>=8) vis.resistAge=-1;
+        if(vis.repairLeft>0) vis.repairLeft--; if(vis.repairRight>0) vis.repairRight--;
         if (vis.grabAge >= 0 && ++vis.grabAge >= 9) vis.grabAge = -1;
         if (vis.releaseAge >= 0 && ++vis.releaseAge >= 9) vis.releaseAge = -1;
         if (vis.strikeAge >= 0 && ++vis.strikeAge >= Rig.STRIKE_TICKS) vis.strikeAge = -1;
