@@ -91,17 +91,17 @@ public final class Tentacle {
         V anchor=contact.add(normal.mul(.48));
         if(pos[0].dist(anchor)>Rig.REACH || world.ray(pos[N-2],anchor)!=null) return;
         pos[N-1]=tip=anchor;tipVel=V.ZERO;
-        for(int pass=0;pass<4;pass++) {
+        for(int pass=0;pass<2;pass++) {
             for(int i=1;i<N-1;i++) {
                 double u=i/(N-1.0);
                 V straight=pos[0].lerp(anchor,u);
-                V candidate=pos[i].lerp(straight,.16*Math.sin(Math.PI*u));
+                V candidate=pos[i].lerp(straight,.045*Math.sin(Math.PI*u));
                 if(world.ray(pos[i],candidate)==null && world.ray(pos[i-1],candidate)==null
                     && world.ray(candidate,pos[i+1])==null && clearSkin(world,pos[i-1],candidate)
                     && clearSkin(world,candidate,pos[i+1])) pos[i]=candidate;
             }
         }
-        facing=facing.lerp(normal.mul(-1),.65).norm();
+        facing=facing.lerp(normal.mul(-1),.28).norm();
     }
 
     /** Relax sharp collision-induced bends without moving either attachment. */
