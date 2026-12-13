@@ -309,9 +309,9 @@ public final class Rig {
                                 gesture=.3+.5*motion; bodyGesture=motion;
                             } else if(idleKind==27) {
                                 double inspect=idlePulse(t,.12,.83);
-                                V ground=eye.add(aim.mul(2.6)).add(cr.mul(side*1.5)).sub(V.UP.mul(1.25));
-                                curious=role==0?home.lerp(ground,inspect):home.add(cr.mul(side*.35*inspect));
-                                idleFacing=role==0?V.UP.mul(-1).add(aim.mul(.2*wave)).norm():ground.sub(curious).norm();
+                                V inspectGround=eye.add(aim.mul(2.6)).add(cr.mul(side*1.5)).sub(V.UP.mul(1.25));
+                                curious=role==0?home.lerp(inspectGround,inspect):home.add(cr.mul(side*.35*inspect));
+                                idleFacing=role==0?V.UP.mul(-1).add(aim.mul(.2*wave)).norm():inspectGround.sub(curious).norm();
                                 gesture=.2+.5*inspect; bodyGesture=role==0?inspect:.2*inspect;
                             } else if(idleKind==28) {
                                 double shield=idleRamp(t,.12,.32)*(1-idleRamp(t,.7,.88));
