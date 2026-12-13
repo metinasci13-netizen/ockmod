@@ -84,11 +84,11 @@ public final class Rig {
             }
         } else if(--idleWait<=0) {
             idleArm=idleRandom.nextInt(4);
-            do { idleKind=idleRandom.nextInt(12); } while(idleHistory.contains(idleKind));
+            do { idleKind=idleRandom.nextInt(20); } while(idleHistory.contains(idleKind));
             idleHistory.addLast(idleKind); if(idleHistory.size()>5) idleHistory.removeFirst();
-            idlePartner=idleKind>=7?(idleArm^1):-1;
+            idlePartner=idleKind>=7?(idleArm^(1+idleRandom.nextInt(3))):-1;
             idleStyle=.75+idleRandom.nextDouble()*.5;
-            idleAge=0; idleDuration=55+idleRandom.nextInt(65);
+            idleAge=0; idleDuration=75+idleRandom.nextInt(65);
             if((in.bladeMask&((1<<idleArm)|(idlePartner>=0?1<<idlePartner:0)))!=0) { idleArm=-1; idlePartner=-1; idleWait=40; }
         }
 
@@ -208,7 +208,7 @@ public final class Rig {
                 if (in.viewEye == null || (!upper && in.walk)) target = target.sub(in.vel.mul(1.2));
                 open = (in.manualMask&(1<<i))!=0 ? ((in.clawMask&(1<<i))!=0?1:0) : 0.3;
                 if(arm.blade>.1) open=Math.max(open,.65);
-                if(quiet && (idleArm==i || idlePartner==i)) {
+                if(quiet && idleArm>=0 && (in.bladeMask&(1<<i))==0 && (idleArm==i || idlePartner==i || idleKind==19)) {
                     double t=(double)idleAge/idleDuration;
                     idleBlend=Math.pow(Math.sin(Math.PI*t),2);
                     V aim=in.look.norm(), cr=aim.cross(V.UP).norm(), cu=cr.cross(aim).norm();
@@ -225,12 +225,41 @@ public final class Rig {
                         case 4 -> { curious=root.add(cr.mul(side*1.1)).add(cu.mul(upper?1.1:-.4)).add(aim.mul(.8)); gesture=.08; }
                         case 5 -> { curious=target.add(cu.mul(.65*wave)).add(cr.mul(side*.35*pulse)); idleFacing=aim.add(cu.mul(wave)).norm(); }
                         case 6 -> { curious=eye.add(aim.mul(2.3)).add(cr.mul(side*1.05)).add(cu.mul((upper?.7:-.7)+.2*wave)); idleFacing=eye.sub(curious).add(cu.mul(.3*wave)).norm(); }
+                        case 12,13,14,15,16,17,18 -> {
+                            int otherIndex=partner?idleArm:idlePartner;
+                            double os=otherIndex%2==0?-1:1;
+                            double oy=otherIndex<2?.95:-.95;
+                            V home=eye.add(aim.mul(3.1)).add(cr.mul(side*1.65)).add(cu.mul(upper?.95:-.95));
+                            V otherHome=eye.add(aim.mul(3.1)).add(cr.mul(os*1.65)).add(cu.mul(oy));
+                            V toward=otherHome.sub(home).norm();
+                            double lead=idlePulse(t,.08,.42), response=idlePulse(t,.36,.76);
+                            double phase=partner?response:lead;
+                            double approach=idleKind==12?.85:idleKind==13?1.1:idleKind==14?.65:.45;
+                            curious=home.add(toward.mul(phase*approach*idleStyle));
+                            if(partner && (idleKind==12||idleKind==13)) curious=home.sub(toward.mul(response*.65)).add(aim.mul(response*.35));
+                            if(idleKind==14) curious=home.add(toward.mul(phase*.65)).add(cu.mul(.4*phase));
+                            if(idleKind==15) curious=home.add(aim.mul((partner?.2:-.65)*phase)).add(cr.mul(-side*.65*phase));
+                            if(idleKind==16) curious=home.add(cu.mul((partner?-.6:.6)*phase)).add(toward.mul(.45*phase));
+                            if(idleKind==17) curious=home.add(aim.mul(.9*phase)).add(cr.mul(side*.6*phase));
+                            if(idleKind==18) curious=home.add(toward.mul(.5*phase)).add(cu.mul(.35*Math.sin(t*Math.PI*4)*phase));
+                            idleFacing=otherHome.sub(curious).norm();
+                            if(idleKind==15&&!partner) idleFacing=eye.sub(curious).norm();
+                            gesture=.25+.65*phase*(.65+.35*pulse);
+                            if(idleKind==13&&!partner) gesture=.15+.8*lead;
+                        }
+                        case 19 -> {
+                            double scan=idlePulse(t,.04+i*.13,.45+i*.13);
+                            curious=target.add(cr.mul(side*.8*scan)).add(cu.mul((upper?.55:-.35)*scan)).add(aim.mul(.5*scan));
+                            idleFacing=aim.add(cr.mul(side*1.4*scan)).add(cu.mul((upper?.7:-.7)*scan)).norm();
+                            gesture=.25+.45*scan;
+                        }
                         default -> {
                             double y=upper?.85:-.8;
                             double gap=idleKind==8?.9+.35*(partner?-wave:wave):idleKind==9?.7+.15*pulse:1.05;
                             double z=3.1+(idleKind==10?(partner?-.35:.35)*wave:0);
                             curious=eye.add(aim.mul(z)).add(cr.mul(side*gap)).add(cu.mul(y+(idleKind==11?.35*(partner?-wave:wave):0)));
-                            V other=eye.add(aim.mul(z)).add(cr.mul(-side*gap)).add(cu.mul(y));
+                            int otherIndex=partner?idleArm:idlePartner;
+                            V other=eye.add(aim.mul(z)).add(cr.mul((otherIndex%2==0?-1:1)*gap)).add(cu.mul(otherIndex<2?.85:-.8));
                             idleFacing=other.sub(curious).norm();
                             gesture=.3+.35*Math.max(0,Math.sin(t*Math.PI*8+(partner?Math.PI:0)));
                             if(idleKind==8) gesture=.65+.25*pulse;
@@ -269,6 +298,11 @@ public final class Rig {
             separateArms(world, right);
             if (climbing) for (Tentacle arm : arms) arm.smoothBends(world);
         }
+    }
+
+    private static double idlePulse(double t,double start,double end) {
+        if(t<=start||t>=end) return 0;
+        double u=(t-start)/(end-start); return Math.pow(Math.sin(Math.PI*u),2);
     }
 
     private void separateArms(Terrain world, V right) {
