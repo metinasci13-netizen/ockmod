@@ -34,7 +34,8 @@ public final class ServerLogic {
     private static final double GRAB_RANGE = 14, STRIKE_RANGE = 9;
 
     private static final class Data {
-        boolean deployed, walk;
+        boolean deployed, walk, autoOpened;
+        int emergency, safeTicks, rescueCooldown, rescueTicks;
         Vec3 zip, holdEye, holdLook, emptyTarget;
         boolean emptyGrab;
         int holdViewTick = -100;
@@ -55,6 +56,9 @@ public final class ServerLogic {
     static void move(ServerPlayer p, boolean deployed, boolean walk, Vec3 zip) {
         if (!HarnessItem.wearing(p)) return;
         Data d = data(p);
+        if(d.deployed!=deployed || d.walk!=walk || !java.util.Objects.equals(d.zip,zip)) {
+            d.autoOpened=false; d.emergency=0; d.rescueCooldown=600;
+        }
         d.deployed = deployed;
         if (!deployed) { release(d); d.bladeMask=0; d.manualMask=0; d.clawMask=0; }
         d.walk = walk;
@@ -185,7 +189,7 @@ public final class ServerLogic {
         Data d = data(p);
         boolean worn = HarnessItem.wearing(p);
         if (worn) p.resetFallDistance();
-        boolean changed = false;
+        boolean changed = emergency(p,d,worn);
         if(worn && d.deployed && p.isAlive() && !p.isSpectator()) defendArrows(p);
 
         if (d.held != null) {
@@ -287,7 +291,7 @@ public final class ServerLogic {
     private static void sync(ServerPlayer p, Data d) {
         Net.broadcast(p, new Net.State(p.getId(), d.deployed, d.walk, d.zip,
                 d.held == null ? -1 : d.held.getId(), d.strike == null ? -1 : d.strike.getId(),
-                d.strikeSeq, d.throwSeq, d.emptyTarget, d.emptyGrab, d.clawMask, d.manualMask, d.bladeMask, d.strikeArm, d.strikeMode, d.holdMask, d.attackMask));
+                d.strikeSeq, d.throwSeq, d.emptyTarget, d.emptyGrab, d.clawMask, d.manualMask, d.bladeMask, d.strikeArm, d.strikeMode, d.holdMask, d.attackMask, d.emergency));
     }
 
     private static void sound(ServerPlayer p, net.minecraft.sounds.SoundEvent s, float pitch) {
@@ -324,5 +328,34 @@ public final class ServerLogic {
         if(e.getProjectile() instanceof net.minecraft.world.entity.projectile.AbstractArrow a && e.getRayTraceResult() instanceof EntityHitResult hit && hit.getEntity() instanceof ServerPlayer p && HarnessItem.wearing(p) && data(p).deployed && a.getOwner()!=p) {
             e.setCanceled(true); deflect(p,a);
         }
+    }
+    private static boolean emergency(ServerPlayer p, Data d, boolean worn) {
+        int old=d.emergency; boolean was=d.deployed;
+        if(d.rescueCooldown>0) d.rescueCooldown--;
+        if(!worn || !p.isAlive() || p.isSpectator() || p.getAbilities().flying || p.isPassenger()) {
+            if(d.autoOpened) d.deployed=false;
+            d.autoOpened=false; d.emergency=0; d.safeTicks=0; d.rescueTicks=0;
+            return old!=0 || was!=d.deployed;
+        }
+        boolean drowning=p.isEyeInFluid(net.minecraft.tags.FluidTags.WATER) && p.getAirSupply()<=60;
+        boolean critical=p.getHealth()<=4 && p.hurtTime>0;
+        if(d.emergency==0 && (drowning || critical) && (d.rescueCooldown==0 || d.deployed)) {
+            d.autoOpened=!d.deployed; d.deployed=true; d.emergency=drowning?2:1; d.safeTicks=0; d.rescueTicks=0;
+        }
+        if(d.emergency!=0) {
+            if(drowning && d.emergency!=2) {d.emergency=2;d.rescueTicks=0;}
+            if(d.emergency==2) {
+                if(p.isEyeInFluid(net.minecraft.tags.FluidTags.WATER) && d.rescueTicks++<200) {
+                    Vec3 v=p.getDeltaMovement();
+                    p.setDeltaMovement(v.x,Math.max(v.y,.28),v.z); p.hurtMarked=true; d.safeTicks=0;
+                } else if(++d.safeTicks>=20) {d.emergency=1;d.safeTicks=0;}
+            } else if(critical) d.safeTicks=0;
+            else if(++d.safeTicks>=100) {
+                d.emergency=0; d.rescueCooldown=600;
+                if(d.autoOpened) {d.deployed=false;d.walk=false;d.zip=null;release(d);}
+                d.autoOpened=false;
+            }
+        }
+        return old!=d.emergency || was!=d.deployed;
     }
 }
