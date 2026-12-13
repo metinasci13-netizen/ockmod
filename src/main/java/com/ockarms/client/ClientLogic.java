@@ -44,6 +44,7 @@ public final class ClientLogic {
     private static Vec3 zip;
     private static int zipTicks;
     private static double height = 3.2, rise;
+    private static int leapAge = -1;
     private static double wallHoldY = Double.NaN;
 
     public static void receive(Net.State s) {
@@ -81,6 +82,7 @@ public final class ClientLogic {
         if (mc.level != lastLevel) {
             lastLevel = mc.level;
             VISUALS.clear();
+            leapAge = -1;
             wallHoldY = Double.NaN;
             deployed = false;
             walk = false;
@@ -114,6 +116,10 @@ public final class ClientLogic {
 
     private static void keys(LocalPlayer p) {
         boolean worn = HarnessItem.wearing(p);
+        while (ClientSetup.LEAP.consumeClick()) {
+            Visual vis = VISUALS.get(p.getId());
+            if (worn && deployed && walk && zip == null && leapAge < 0 && vis != null && !vis.rig.climbing && vis.rig.planted() >= 2) leapAge = 0;
+        }
         boolean deployKey = false, zipKey = false;
         while (ClientSetup.WALK.consumeClick()) deployKey = true;
         while (ClientSetup.ZIP.consumeClick()) zipKey = true;
@@ -213,7 +219,14 @@ public final class ClientLogic {
             Net.toServer(new Net.Move(deployed, false, null));
             return;
         }
-        if (!walk || vis == null || p.isInWater()) { wallHoldY = Double.NaN; return; }
+        if (!walk || vis == null || p.isInWater()) { wallHoldY = Double.NaN; leapAge = -1; return; }
+        if (leapAge >= 0) {
+            int a = leapAge++;
+            if (a < 6) { p.setDeltaMovement(0, -0.18, 0); p.resetFallDistance(); return; }
+            if (a == 6) { Vec3 dir = Vec3.directionFromRotation(0, p.getYRot()); p.setDeltaMovement(dir.scale(p.input.forwardImpulse > 0 ? 0.65 : 0).add(0, 1.05, 0)); }
+            if (a < 24) { p.resetFallDistance(); return; }
+            leapAge = -1;
+        }
         if (vis.rig.planted() == 0 && !p.input.jumping && height <= 3.2) return;
 
         boolean climbing = vis.rig.climbing && (vis.rig.wallContact || !p.input.jumping);
@@ -263,6 +276,7 @@ public final class ClientLogic {
         in.look = v(p.getLookAngle());
         if (p == Minecraft.getInstance().player && Minecraft.getInstance().options.getCameraType().isFirstPerson()) in.viewEye = v(p.getEyePosition());
         in.walk = vis.walk;
+        if (p == Minecraft.getInstance().player) in.leapAge = leapAge;
         in.deployed = vis.deployed;
         in.point = vis.point == null ? null : v(vis.point);
         in.zip = vis.zip == null ? null : v(vis.zip);
