@@ -88,7 +88,7 @@ public final class Renderer {
         V[] s = new V[(n - 1) * SUB + 1];
         for (int i = 0; i < n - 1; i++) {
             for (int k = 0; k < SUB; k++) {
-                s[i * SUB + k] = spline(c[Math.max(0, i - 1)], c[i], c[i + 1], c[Math.min(n - 1, i + 2)], (double) k / SUB);
+                s[i * SUB + k] = c[i].lerp(c[i+1], (double) k / SUB);
             }
         }
         s[s.length - 1] = c[n - 1];
@@ -106,30 +106,33 @@ public final class Renderer {
             }
         }
 
-        // Ic kablo + esit aralikli metal bogumlar
-        double travelled = 0, next = 0;
-        for (int i = 1; i < s.length; i++) {
-            V from = s[i - 1], to = s[i];
-            double len = from.dist(to);
-            if (len < 1e-5) continue;
-            boolean hidden = eye != null && to.dist(eye) < 0.20;
-            V dir = to.sub(from).mul(1 / len);
-            light = lightAt(mc, to);
-            if (!hidden) beam(from, to, 0.085, 0.085, 45, 42, 40);
-            while (next <= travelled + len) {
-                V at = from.add(dir.mul(next - travelled));
-                double r = 0.155 - 0.045 * i / s.length;
-                if (eye == null || at.dist(eye) >= 0.20) {
-                    beam(at, at.add(dir.mul(0.19)), r, r * 0.96, 125, 132, 145);
-                    V down = V.UP.mul(-1).sub(dir.mul(-dir.y()));
-                    if (down.len() > 0.05) {
-                        V off = down.norm().mul(r * 0.8);
-                        beam(at.add(off), at.add(off).add(dir.mul(0.12)), 0.035, 0.035, 190, 115, 35);
-                    }
-                }
-                next += 0.17;
+        // Continuous swept metal skin: adjacent sections share the same vertices.
+        V[][] rings = new V[s.length][8];
+        V axis = null;
+        for (int i = 0; i < s.length; i++) {
+            V tangent = s[Math.min(s.length-1,i+1)].sub(s[Math.max(0,i-1)]).norm();
+            if (axis == null) axis = tangent.cross(Math.abs(tangent.y()) > .9 ? new V(1,0,0) : V.UP).norm();
+            V projected = axis.sub(tangent.mul(axis.dot(tangent)));
+            axis = projected.len() > .001 ? projected.norm() : tangent.cross(Math.abs(tangent.y()) > .9 ? new V(1,0,0) : V.UP).norm();
+            V second = tangent.cross(axis).norm();
+            double radius = .155 - .045 * i / (s.length-1.0);
+            for (int k=0;k<8;k++) {
+                double angle = k*Math.PI/4;
+                rings[i][k] = s[i].add(axis.mul(Math.cos(angle)*radius)).add(second.mul(Math.sin(angle)*radius));
             }
-            travelled += len;
+        }
+        for (int i=1;i<s.length;i++) {
+            if (eye != null && (s[i].dist(eye)<.36 || s[i-1].dist(eye)<.36)) continue;
+            light = lightAt(mc,s[i]);
+            for (int k=0;k<8;k++) {
+                int j=(k+1)%8;
+                V normal = rings[i][k].sub(s[i]).add(rings[i][j].sub(s[i])).norm();
+                int shade = k==4 || k==5 ? 92 : 132;
+                vertex(rings[i-1][k],normal,0,0,shade,shade+5,shade+12);
+                vertex(rings[i-1][j],normal,1,0,shade,shade+5,shade+12);
+                vertex(rings[i][j],normal,1,1,shade,shade+5,shade+12);
+                vertex(rings[i][k],normal,0,1,shade,shade+5,shade+12);
+            }
         }
         // Fixed wrist socket follows the actual rendered end of the arm.
         V tip = s[s.length - 1];
