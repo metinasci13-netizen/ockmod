@@ -289,6 +289,18 @@ public final class ClientLogic {
         if (want.lengthSqr() > 1) want = want.normalize();
         want = want.scale(speed);
         double up = p.input.jumping ? 1 : p.input.shiftKeyDown ? -1 : 0;
+        if(vis.rig.ceilingContact && !p.input.shiftKeyDown && vis.emergency==0 && vis.rig.roofPull==null) {
+            Vec3 horizontal=flat.scale(f).add(left.scale(s));
+            if(horizontal.lengthSqr()>1) horizontal=horizontal.normalize();
+            horizontal=horizontal.scale(speed);
+            double targetY=vis.rig.ceilingY-p.getBbHeight()-1.15;
+            double vy=Math.max(-.35,Math.min(.45,(targetY-p.getY())*.35));
+            Vec3 ceilingMove=horizontal.add(0,vy,0);
+            if(p.level().noCollision(p,p.getBoundingBox().move(ceilingMove))) {
+                p.setDeltaMovement(p.getDeltaMovement().lerp(ceilingMove,.4));
+                p.resetFallDistance();wallHoldY=Double.NaN;return;
+            }
+        }
         if(vis.rig.roofPull!=null && f>0 && !p.input.shiftKeyDown && vis.emergency==0) {
             V top=vis.rig.roofPull;
             double dy=top.y()+1.1-p.getY();
