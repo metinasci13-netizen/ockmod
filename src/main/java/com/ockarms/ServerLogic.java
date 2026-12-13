@@ -38,6 +38,7 @@ public final class ServerLogic {
         Vec3 zip, holdEye, holdLook, emptyTarget;
         boolean emptyGrab;
         int holdViewTick = -100;
+        int grabDelay;
         Entity held, strike, thrown;
         boolean heldNoGravity, heldNoAi;
         double holdDistance = 2.5;
@@ -77,7 +78,7 @@ public final class ServerLogic {
         Data d = data(p);
         if (!d.deployed) return;
         if (type == Net.GRAB) {
-            if (d.held != null) release(d);
+            if (d.held != null) { release(d); sound(p, SoundEvents.PISTON_EXTEND, 1.5f); }
             else { grab(p, d); if (d.held == null && d.strikeTimer < 0) emptyAction(p, d, true); }
         } else if ((type == Net.GRAB_NEAR || type == Net.GRAB_FAR) && d.held != null) {
             d.holdDistance = Math.max(1.5, Math.min(12.0, d.holdDistance + (type == Net.GRAB_NEAR ? -0.5 : 0.5)));
@@ -131,6 +132,7 @@ public final class ServerLogic {
         d.holdDistance = 2.5;
         e.stopRiding();
         d.held = e;
+        d.grabDelay = 5;
         d.heldNoGravity = e.isNoGravity();
         if (e instanceof net.minecraft.world.entity.Mob mob) { d.heldNoAi = mob.isNoAi(); mob.setNoAi(true); }
         e.setNoGravity(true);
@@ -141,6 +143,7 @@ public final class ServerLogic {
         if (d.held != null) d.held.setNoGravity(d.heldNoGravity);
         if (d.held instanceof net.minecraft.world.entity.Mob mob) mob.setNoAi(d.heldNoAi);
         d.held = null;
+        d.grabDelay = 0;
         d.holdEye = d.holdLook = null;
         d.throwTimer = -1;
     }
@@ -159,7 +162,10 @@ public final class ServerLogic {
                 release(d);
                 changed = true;
             } else {
-                hold(p, d, e);
+                if (d.grabDelay > 0) {
+                    e.setDeltaMovement(Vec3.ZERO);
+                    if (--d.grabDelay == 0) sound(p, SoundEvents.IRON_GOLEM_ATTACK, 1.5f);
+                } else hold(p, d, e);
                 if (d.throwTimer >= 0 && ++d.throwTimer >= 7) {
                     fling(p, d, e);
                     changed = true;
