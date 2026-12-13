@@ -32,6 +32,8 @@ public final class ClientLogic {
         final java.util.Set<java.util.UUID> inspected = new java.util.HashSet<>();
         java.util.UUID inspecting;
         int inspectTicks, inspectCooldown;
+        final java.util.Set<net.minecraft.world.entity.EntityType<?>> fought=new java.util.HashSet<>();
+        int flashTicks; V flashAt; int flashId=-1;
         boolean deployed, walk, ticked, wasThreat;
         int clawSoundCooldown, stepSoundCooldown;
         Vec3 point;
@@ -326,6 +328,8 @@ public final class ClientLogic {
         in.releaseTarget = vis.lastHold == null ? null : v(vis.lastHold);
         in.releaseRadius = vis.lastRadius;
 
+        if(target instanceof net.minecraft.world.entity.Mob && vis.strikeAge>=0) vis.fought.add(target.getType());
+        if(p.hurtTime>=8 && p.getLastHurtByMob()!=null) vis.fought.add(p.getLastHurtByMob().getType());
         if(in.deployed && in.zip==null && in.hold==null && in.strike==null && in.point==null) {
             if(vis.inspectCooldown>0) vis.inspectCooldown--;
             net.minecraft.world.entity.Mob nearest=null;
@@ -345,6 +349,7 @@ public final class ClientLogic {
             }
             if(nearest!=null) {
                 in.reactionTarget=v(nearest.position().add(0,nearest.getBbHeight()*.65,0));
+                if(vis.fought.contains(nearest.getType()) && (nearest instanceof net.minecraft.world.entity.monster.Enemy || nearest.getTarget()==p)) in.reaction=9;
                 in.reactionThreat=nearest instanceof net.minecraft.world.entity.monster.Enemy || nearest.getTarget()==p;
             }
             Vec3 eye=p.getEyePosition(), flat=Vec3.directionFromRotation(0,p.getYRot());
@@ -358,6 +363,24 @@ public final class ClientLogic {
                 in.reaction=4; in.reactionTarget=v(p.position().add(flat.scale(2)).add(0,-3,0));
             } else if(in.reaction==0 && p.level().getMaxLocalRawBrightness(p.blockPosition())<5) {
                 in.reaction=5; in.reactionTarget=v(eye.add(flat.scale(5)));
+            }
+        }
+        if(in.deployed && in.hold==null && in.strike==null && in.zip==null && in.point==null) {
+            if(vis.flashTicks>0) vis.flashTicks--;
+            for(net.minecraft.world.entity.LightningBolt bolt:p.level().getEntitiesOfClass(net.minecraft.world.entity.LightningBolt.class,p.getBoundingBox().inflate(16))) {
+                if(bolt.getId()!=vis.flashId) {vis.flashId=bolt.getId();vis.flashTicks=22;vis.flashAt=v(bolt.position());}
+            }
+            if(vis.flashTicks>0) {in.reaction=12;in.reactionTarget=vis.flashAt;in.reactionThreat=false;}
+            for(net.minecraft.world.entity.item.PrimedTnt tnt:p.level().getEntitiesOfClass(net.minecraft.world.entity.item.PrimedTnt.class,p.getBoundingBox().inflate(8))) {
+                in.reaction=11;in.reactionTarget=v(tnt.position());in.reactionThreat=false;break;
+            }
+            for(net.minecraft.world.entity.projectile.AbstractArrow arrow:p.level().getEntitiesOfClass(net.minecraft.world.entity.projectile.AbstractArrow.class,p.getBoundingBox().inflate(9))) {
+                Vec3 velocity=arrow.getDeltaMovement(), delta=p.getBoundingBox().getCenter().subtract(arrow.position());
+                if(arrow.getOwner()==p || velocity.lengthSqr()<.15) continue;
+                double time=delta.dot(velocity)/velocity.lengthSqr();
+                if(time>0 && time<12 && delta.subtract(velocity.scale(time)).lengthSqr()<1.5) {
+                    in.reaction=10;in.reactionTarget=v(arrow.position());in.reactionThreat=false;break;
+                }
             }
         }
         if(in.reaction==2 && in.reactionTarget!=null) {
