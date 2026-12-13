@@ -378,14 +378,12 @@ public final class ClientLogic {
         int speaker=vis.rig.voiceArm;
         if(speaker>=0 && speaker<4) {
             V at=vis.rig.arms[speaker].tip;
-            float pitch=new float[]{.75f,.95f,1.65f,1.15f}[speaker];
-            int mood=vis.rig.voiceMood;
-            p.level().playLocalSound(at.x(),at.y(),at.z(),
-                mood==2?SoundEvents.PISTON_EXTEND:SoundEvents.COPPER_HIT,
-                SoundSource.PLAYERS,mood==2?.22f:.12f,pitch,false);
-            p.level().playLocalSound(at.x(),at.y(),at.z(),
-                mood==2?SoundEvents.IRON_GOLEM_HURT:SoundEvents.COMPARATOR_CLICK,
-                SoundSource.PLAYERS,mood==2?.09f:.10f,Math.min(2f,pitch*1.15f),false);
+            net.minecraft.client.Minecraft.getInstance().getSoundManager().play(
+                new net.minecraft.client.resources.sounds.SimpleSoundInstance(
+                    new net.minecraft.resources.ResourceLocation("ockarms","arm_voice"),
+                    SoundSource.PLAYERS,.85f,1f,net.minecraft.util.RandomSource.create(),false,0,
+                    net.minecraft.client.resources.sounds.SoundInstance.Attenuation.LINEAR,
+                    at.x(),at.y(),at.z(),false));
         }
         if(in.deployed && vis.rig.extend>.95) for(int i=0;i<4;i++) {
             com.ockarms.core.Tentacle arm=vis.rig.arms[i];
