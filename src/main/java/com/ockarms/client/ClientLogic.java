@@ -241,7 +241,7 @@ public final class ClientLogic {
             if (a < 24) { p.resetFallDistance(); return; }
             leapAge = -1;
         }
-        if (vis.rig.supported(v(p.position()),v(Vec3.directionFromRotation(0,p.yBodyRot)),new com.ockarms.smartarm.McTerrain(p)) == 0 && !p.onGround()) {
+        if (vis.rig.supported(v(p.position()),v(Vec3.directionFromRotation(0,p.yBodyRot)),terrain(p)) == 0 && !p.onGround()) {
             wallHoldY=Double.NaN;
             return;
         }
