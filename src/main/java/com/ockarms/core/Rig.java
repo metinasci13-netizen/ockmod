@@ -34,6 +34,9 @@ public final class Rig {
     private final Foot[] feet = {new Foot(), new Foot(), new Foot(), new Foot()};
     private V last;
     private int age;
+    private final java.util.Random idleRandom = new java.util.Random();
+    private int idleWait=70, idleAge, idleDuration, idleArm=-1, idleKind;
+    private V lastLook;
     /** Bu tikte yere/duvara oturan dokunac sayisi (ses ve parcacik icin). */
     public int impacts;
     public final V[] impactAt = new V[4];
@@ -69,6 +72,15 @@ public final class Rig {
         boolean ceiling = world.ray(chest, chest.add(V.UP.mul(4.5))) != null;
         climbing = in.walk && (wallContact || ceiling || !ground);
         double speed = in.vel.len();
+        boolean quiet = in.deployed && extend>.95 && !in.walk && speed<.045 && in.hold==null && in.strike==null && in.zip==null && in.point==null && in.throwAge<0 && in.releaseAge<0 && (lastLook==null || lastLook.dot(in.look.norm())>.985);
+        lastLook=in.look.norm();
+        if(!quiet) { idleArm=-1; idleWait=55; }
+        else if(idleArm>=0) {
+            if(++idleAge>=idleDuration || (in.bladeMask&(1<<idleArm))!=0) { idleArm=-1; idleWait=65+idleRandom.nextInt(110); }
+        } else if(--idleWait<=0) {
+            idleArm=idleRandom.nextInt(4); idleKind=idleRandom.nextInt(3); idleAge=0; idleDuration=48+idleRandom.nextInt(30);
+            if((in.bladeMask&(1<<idleArm))!=0) { idleArm=-1; idleWait=40; }
+        }
 
         for (int i = 0; i < 4; i++) {
             Tentacle arm = arms[i];
@@ -103,6 +115,7 @@ public final class Rig {
             }
 
             V target, bend = V.UP;
+            V idleFacing=null; double idleBlend=0;
             double snap = 0.25, open;
             if (striking) {
                 int a = in.strikeAge - (in.strikeMode>=2?3:0);
@@ -185,12 +198,25 @@ public final class Rig {
                 if (in.viewEye == null || (!upper && in.walk)) target = target.sub(in.vel.mul(1.2));
                 open = (in.manualMask&(1<<i))!=0 ? ((in.clawMask&(1<<i))!=0?1:0) : 0.3;
                 if(arm.blade>.1) open=Math.max(open,.65);
+                if(quiet && idleArm==i) {
+                    double t=(double)idleAge/idleDuration;
+                    idleBlend=Math.pow(Math.sin(Math.PI*t),2);
+                    V aim=in.look.norm(), cr=aim.cross(V.UP).norm(), cu=cr.cross(aim).norm();
+                    V eye=in.viewEye!=null?in.viewEye:in.pos.add(V.UP.mul(1.62));
+                    V curious=idleKind==0?eye.add(aim.mul(2.6)).add(cr.mul(side*.85)).add(cu.mul(upper?.55:-.65)):
+                        target.add(cr.mul(side*(idleKind==1?.8:.3))).add(cu.mul(.35*Math.sin(t*Math.PI*2))).add(aim.mul(.45));
+                    if(world.ray(target,curious)==null && world.ray(root,curious)==null) target=target.lerp(curious,idleBlend);
+                    idleFacing=idleKind==0?eye.sub(target).norm():aim.add(cr.mul(side*Math.sin(t*Math.PI*2)*.9)).add(cu.mul(.35*Math.cos(t*Math.PI*2))).norm();
+                    if((in.manualMask&(1<<i))==0) open=.3+idleBlend*(.3+.25*Math.sin(t*Math.PI*6));
+                    snap=.32;
+                }
             }
             if (ease < 1) {
                 target = root.add(out.mul(0.2)).lerp(target, ease);
                 open *= ease;
             }
             arm.update(root, out, target, bend, snap, open, carry, world);
+            if(idleFacing!=null) arm.facing=arm.facing.lerp(idleFacing,idleBlend*.8).norm();
             if (holding && (in.grabAge < 0 || in.grabAge >= 3) && in.throwAge < 0) {
                 arm.facing = arm.facing.lerp(in.hold.sub(arm.tip).norm(), 0.65).norm();
             }
