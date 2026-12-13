@@ -41,7 +41,7 @@ public final class ClientLogic {
         int clawSoundCooldown, stepSoundCooldown;
         Vec3 point;
         Vec3 zip;
-        int held = -1, strike = -1, strikeSeq, throwSeq, strikeAge = -1, throwAge = -1;
+        int held2=-1, holdMask2; int held = -1, strike = -1, strikeSeq, throwSeq, strikeAge = -1, throwAge = -1;
         Vec3 lastHold, emptyTarget;
         int grabAge = -1, releaseAge = -1;
         double lastRadius = 0.5;
@@ -76,7 +76,7 @@ public final class ClientLogic {
             else { v.releaseAge = 0; v.grabAge = -1; }
         }
         v.clawMask=s.clawMask(); v.manualMask=s.manualMask(); v.bladeMask=s.bladeMask();
-        v.held = s.held();
+        v.held = s.held(); v.held2=s.held2(); v.holdMask2=s.holdMask2();
         v.strike = s.strike(); v.strikeArm=s.strikeArm(); v.strikeMode=s.strikeMode(); v.holdMask=s.holdMask(); v.attackMask=s.attackMask();
         v.emptyTarget = s.emptyTarget(); v.emptyGrab = s.emptyGrab();
         if (s.strikeSeq() != v.strikeSeq) { v.strikeSeq = s.strikeSeq(); v.strikeAge = 0; }
@@ -152,7 +152,7 @@ public final class ClientLogic {
         while (ClientSetup.ZIP.consumeClick()) zipKey = true;
         while (ClientSetup.GRAB.consumeClick()) if (worn && deployed) Net.toServer(new Net.Action(30+selectedArm));
         while (ClientSetup.THROW.consumeClick()) if (worn && deployed) Net.toServer(new Net.Action(Net.THROW));
-        while (ClientSetup.STRIKE.consumeClick()) if (worn && deployed) Net.toServer(new Net.Action(Net.STRIKE));
+        while (ClientSetup.STRIKE.consumeClick()) if (worn && deployed) Net.toServer(new Net.Action(p.isShiftKeyDown()?5:Net.STRIKE));
 
         // Cift bosluk: 7 tik icinde iki basis
         boolean jumpDown = Minecraft.getInstance().screen == null && Minecraft.getInstance().options.keyJump.isDown();
@@ -393,6 +393,8 @@ public final class ClientLogic {
             vis.lastRadius = in.holdRadius;
         }
         if (held != null || (vis.throwAge >= 0 && vis.throwAge < 5 && vis.lastHold != null)) in.hold = v(vis.lastHold);
+        Entity second=vis.held2<0?null:p.level().getEntity(vis.held2);
+        if(second!=null){in.hold2=v(second.position().add(0,second.getBbHeight()*.55,0));in.holdRadius2=second.getBbWidth()*.5;in.holdHeight2=second.getBbHeight();in.holdMask2=vis.holdMask2;}
         Entity target = vis.strike < 0 ? null : p.level().getEntity(vis.strike);
         if (target != null) in.strike = v(target.position().add(0, target.getBbHeight() * 0.6, 0));
         if (target == null && vis.emptyTarget != null) in.strike = v(vis.emptyTarget);
