@@ -241,7 +241,10 @@ public final class ClientLogic {
             if (a < 24) { p.resetFallDistance(); return; }
             leapAge = -1;
         }
-        if (vis.rig.planted() == 0 && !p.input.jumping && height <= 3.2) return;
+        if (vis.rig.supported(v(p.position()),v(Vec3.directionFromRotation(0,p.yBodyRot)),new com.ockarms.smartarm.McTerrain(p)) == 0 && !p.onGround()) {
+            wallHoldY=Double.NaN;
+            return;
+        }
 
         boolean climbing = vis.rig.climbing && (vis.rig.wallContact || !p.input.jumping);
         double speed = p.input.shiftKeyDown ? 0.20 : p.isSprinting() ? 0.48 : 0.28;
